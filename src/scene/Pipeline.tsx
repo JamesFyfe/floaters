@@ -53,7 +53,7 @@ function build() {
     gl.setRenderTarget(target)
     gl.render(stage, eye)
   }
-  return { scene, march, history, bloom, cloud, temporal, composite, blur, draw, flip: 0, frame: 0, w: 0, h: 0, cw: 0, ch: 0, prevView: new Matrix4(), prevPos: new Vector3(), msaa: -1 }
+  return { scene, march, history, bloom, cloud, temporal, composite, blur, draw, flip: 0, frame: 0, w: 0, h: 0, cw: 0, ch: 0, hw: 0, hh: 0, prevView: new Matrix4(), prevPos: new Vector3(), msaa: -1 }
 }
 
 // Four moons on slow arcs: direction seed, size as drawn (larger than life), speed.
@@ -84,9 +84,12 @@ export function Pipeline() {
       if (p.msaa !== q.msaa) { p.scene.dispose(); p.scene.samples = q.msaa; p.msaa = q.msaa }
       p.scene.setSize(w, h)
       p.march.setSize(p.cw, p.ch)
-      p.history.forEach((t) => t.setSize(p.cw, p.ch))
       p.bloom.forEach((t) => t.setSize(Math.ceil(w / 5), Math.ceil(h / 5)))
     }
+    // The gathered clouds keep one size while sharpness adapts, so a change never throws them away.
+    const hw = Math.max(4, Math.round(size.width * gl.getPixelRatio() * q.cloudScale)), hh = Math.max(4, Math.round(size.height * gl.getPixelRatio() * q.cloudScale))
+    const restart = hw !== p.hw || hh !== p.hh
+    if (restart) { p.hw = hw; p.hh = hh; p.history.forEach((t) => t.setSize(hw, hh)) }
     p.frame++
     cam.updateMatrixWorld()
     const pos = cam.position
@@ -118,7 +121,7 @@ export function Pipeline() {
     t.uHistory.value = old.texture
     t.uTexel.value.set(1 / p.cw, 1 / p.ch)
     v3.copy(pos).sub(p.prevPos)
-    t.uKeep.value = fresh || v3.length() > 400 ? 0 : 0.9
+    t.uKeep.value = restart || v3.length() > 400 ? 0 : 0.9
     t.uPrevViewProj.value.copy(p.prevView).multiply(m4.makeTranslation(v3.x, v3.y, v3.z))
     p.draw(gl, p.temporal, now)
     m4.extractRotation(cam.matrixWorld).invert()
@@ -134,7 +137,7 @@ export function Pipeline() {
 
     const c = p.composite.uniforms
     c.uClouds.value = now.texture
-    c.uCloudTexel.value.set(1 / p.cw, 1 / p.ch)
+    c.uCloudTexel.value.set(1 / p.hw, 1 / p.hh)
     c.uFade.value = sim.fade
     c.uHot.value = Math.max(0, sim.craft.heat - 0.7) * 3
     c.uSpeed.value = Math.max(0, Math.min(1, (sim.speed - 220) / 200))
