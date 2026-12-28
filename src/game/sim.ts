@@ -361,6 +361,8 @@ function stepDeep(dt: number) {
 
   // Lightning lives below; from the cloud tops it is a flicker far down, best at night.
   flash.next -= dt
+  // A long wait begun in the calm air above is cut short on the way down.
+  if (craft.pos.y < -7300) flash.next = Math.min(flash.next, 5)
   if (flash.next <= 0) {
     const deep = craft.pos.y < -3000
     flash.next = deep ? 1.6 + r() * 5 : 9 + r() * 16
