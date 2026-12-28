@@ -36,6 +36,28 @@ float hazeAmount(float d, float y0, float y1) {
 }
 `
 
+/**
+ * For things drawn after the clouds. `seen` is how much of something at a distance the clouds and creatures
+ * leave showing at a place on the screen, and `print` matches the finished picture's colours.
+ */
+export const afterGLSL = /* glsl */ `
+uniform sampler2D uClouds; uniform sampler2D uCloudDepth; uniform highp sampler2D uSceneDepth;
+uniform vec2 uFrame; uniform vec2 uNearFar; uniform float uFade;
+float seen(vec2 uv, float dist, float depth) {
+  float raw = textureLod(uSceneDepth, uv, 0.).r;
+  float solid = uNearFar.x * uNearFar.y / (uNearFar.y - raw * (uNearFar.y - uNearFar.x));
+  float open = raw >= 1. ? 1. : smoothstep(-20., 20., solid - depth);
+  float T = textureLod(uClouds, uv, 0.).a, at = 0.;
+  for (int i = 0; i < 4; i++) at += textureLod(uCloudDepth, uv + (vec2(i % 2, i / 2) - .5) * .008, 0.).r * 250.;
+  return open * mix(1., T, smoothstep(at * .85, at * 1.25, dist));
+}
+vec3 print(vec3 x) {
+  x *= .82;
+  x = clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.);
+  return pow(x, vec3(1. / 2.2)) * uFade;
+}
+`
+
 export const fullscreenVertex = /* glsl */ `
 out vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }

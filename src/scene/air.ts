@@ -1,4 +1,4 @@
-import { Color, Data3DTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, Matrix4, RGFormat, RGBAFormat, RepeatWrapping, Vector2, Vector3, Vector4 } from 'three'
+import { Color, Data3DTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, Matrix4, RGFormat, RGBAFormat, RepeatWrapping, type Texture, Vector2, Vector3, Vector4 } from 'three'
 import { cloudNoiseSize } from '../game/noise.ts'
 import { lightAt, noisePixels, weatherPixels, weatherSize } from '../game/sky.ts'
 
@@ -23,6 +23,15 @@ export const ray = {
   /** The Red Spot's middle, in the wrapped map near the camera, and how high clouds can stand. */
   uSpot: { value: new Vector2() },
   uCloudTop: { value: 3000 },
+}
+/** For things drawn after the clouds that still have to pass behind them: what the frame holds so far. */
+export const after = {
+  uClouds: { value: null as Texture | null },
+  uCloudDepth: { value: null as Texture | null },
+  uSceneDepth: { value: null as Texture | null },
+  uFrame: { value: new Vector2(1, 1) },
+  uNearFar: { value: new Vector2(1, 1) },
+  uFade: { value: 1 },
 }
 /** The plane's place and its shadow, for creatures to catch. */
 export const craftUniform = { value: new Vector3() }

@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { BufferGeometry, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix3, Matrix4, Mesh, Quaternion, ShaderMaterial, SplineCurve, Vector2, Vector3 } from 'three'
+import { BufferGeometry, DoubleSide, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix3, Matrix4, Mesh, Quaternion, ShaderMaterial, SplineCurve, Vector2, Vector3 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { sim } from '../game/sim.ts'
 import { air, craftUniform, linear, noiseTexture } from './air.ts'
@@ -8,6 +8,9 @@ import { Bolts } from './Bolts.tsx'
 import { Company } from './Company.tsx'
 import { makeFlyerGeometry } from './floaterGeometry.ts'
 import { Floaters } from './Floaters.tsx'
+import { Lights } from './Lights.tsx'
+import { Nets } from './Nets.tsx'
+import { Veils } from './Veils.tsx'
 import { makeGiantGeometry } from './giantGeometry.ts'
 import { drifterFragment, drifterVertex, giantFragment, giantVertex } from './shaders/life.ts'
 import { hunterFragment, hunterVertex } from './shaders/floater.ts'
@@ -18,7 +21,7 @@ function giantMaterial(tint: string, dark = 0, shape = 0) {
     glslVersion: GLSL3, vertexShader: giantVertex, fragmentShader: giantFragment, side: DoubleSide,
     uniforms: {
       ...air, uNoise: { value: noiseTexture() }, uClock: { value: 0 }, uGlow: { value: 0.5 }, uEye: { value: 1 }, uSang: { value: -1 }, uCalm: { value: 0.5 },
-      uAlarm: { value: 0 }, uFurl: { value: 0 }, uPale: { value: 0 }, uDark: { value: dark }, uShape: { value: shape }, uLook: { value: new Vector3(0, 0, -1) }, uCraft: craftUniform,
+      uAlarm: { value: 0 }, uFurl: { value: 0 }, uPale: { value: 0 }, uDark: { value: dark }, uOwn: { value: 0 }, uShape: { value: shape }, uLook: { value: new Vector3(0, 0, -1) }, uCraft: craftUniform,
       uGlowTint: { value: linear(tint) }, uScale: { value: 1 }, uTurn: { value: new Matrix3() },
     },
   })
@@ -39,15 +42,15 @@ function Giants() {
     sim.giants.forEach((g, i) => {
       const m = meshes.current[i]
       if (!m) return
-      m.visible = g.pos.distanceTo(sim.craft.pos) < 30000
+      m.visible = !g.absent && g.pos.distanceTo(sim.craft.pos) < 30000
       m.position.copy(g.pos); m.quaternion.copy(g.quat); m.scale.setScalar(g.scale)
       const u = materials[i].uniforms
       u.uClock.value = sim.time + g.phase
-      u.uGlow.value = g.glow; u.uEye.value = g.eye * blink(sim.time + g.phase * 5.3); u.uSang.value = g.sang; u.uCalm.value = g.awake && g.roll === 0 ? g.mood : 0
+      u.uGlow.value = g.glow; u.uEye.value = g.eye * blink(sim.time + g.phase * 5.3); u.uSang.value = g.sang; u.uCalm.value = g.awake && g.roll === 0 && g.spin === 0 && g.doing !== 'fall' ? g.mood : 0
       const asleep = Math.min(1, g.roll / 2.2)
       u.uFurl.value = asleep * asleep * (3 - 2 * asleep)
-      u.uPale.value = g.roll > 0 ? 0.85 * u.uFurl.value : 0
-      u.uAlarm.value = Math.max(0, 0.32 - g.mood) * 3
+      u.uPale.value = g.roll > 0 ? 0.85 * u.uFurl.value : g.doing === 'fall' ? Math.min(0.4, sim.fall.t * 0.004) : 0
+      u.uAlarm.value = Math.max(Math.max(0, 0.32 - g.mood) * 3, g.fear * 0.6)
       u.uLook.value.copy(g.look); u.uScale.value = g.scale
       u.uTurn.value.setFromMatrix4(turn.makeRotationFromQuaternion(g.quat))
     })
@@ -65,23 +68,24 @@ function Deep() {
     sim.lamps.forEach((l, i) => {
       const m = meshes.current[i]
       if (!m) return
-      m.visible = sim.craft.pos.y < -2500
+      m.visible = sim.craft.pos.y < -2000
       m.position.copy(l.pos); m.quaternion.copy(l.quat); m.scale.setScalar(l.scale)
       const u = materials[i].uniforms
-      u.uClock.value = sim.time * 1.6 + l.phase; u.uGlow.value = 1.6; u.uSang.value = (sim.time * 0.8 + i * 2) % 7; u.uScale.value = l.scale
+      u.uClock.value = sim.time * 1.6 + l.phase; u.uGlow.value = 1.9 * l.glow; u.uSang.value = l.lit > 0 ? (1.6 - l.lit + 1.6) * 2.4 % 7 : (sim.time * 0.5 + i) % 9; u.uScale.value = l.scale
       u.uTurn.value.setFromMatrix4(turn.makeRotationFromQuaternion(l.quat))
     })
     const b = below.current
     if (b) {
-      b.visible = sim.craft.pos.y < -5500 && sim.flash.power > 0.01
-      b.position.copy(sim.below.pos)
+      b.visible = sim.craft.pos.y < -5500 && (sim.flash.power > 0.01 || sim.below.risen > 0.02)
+      b.position.copy(sim.below.pos); b.rotation.y = sim.below.yaw
+      shape.uniforms.uOwn.value = 0.16 * Math.min(1, sim.below.risen * 2) * (0.6 + 0.4 * Math.sin(sim.time * 0.9))
       shape.uniforms.uClock.value = sim.time * 0.3
     }
   })
   return (
     <>
       {sim.lamps.map((_, i) => <mesh key={i} ref={(m) => { meshes.current[i] = m }} geometry={geometry} material={materials[i]} frustumCulled={false} />)}
-      <mesh ref={below} geometry={geometry} material={shape} scale={6} rotation={[0, 1.1, 0]} frustumCulled={false} />
+      <mesh ref={below} geometry={geometry} material={shape} scale={6} frustumCulled={false} />
     </>
   )
 }
@@ -111,7 +115,7 @@ function Drifters() {
       v.copy(d.vel).multiplyScalar(0.004).add(up).normalize()
       q.setFromUnitVectors(up, v)
       if (d.flip > 0 && d.flip < 1) q.premultiply(tumble.setFromAxisAngle(v.copy(d.vel).normalize(), d.flip * d.flip * (3 - 2 * d.flip) * Math.PI * 2))
-      ref.current?.setMatrixAt(i, m4.compose(d.pos, q, s.setScalar(d.size)))
+      ref.current?.setMatrixAt(i, m4.compose(d.pos, q, s.setScalar(d.alive ? d.size * d.grown : 0)))
       life.setXYZ(i, d.phase, d.size, d.glow)
     })
     life.needsUpdate = true
@@ -122,7 +126,7 @@ function Drifters() {
 
 function hunterGeometry() {
   const g = makeFlyerGeometry()
-  g.setAttribute('aPhase', new InstancedBufferAttribute(Float32Array.from(sim.hunters, (h) => h.phase), 1))
+  g.setAttribute('aPhase', new InstancedBufferAttribute(new Float32Array(sim.hunters.length * 3), 3).setUsage(DynamicDrawUsage))
   return g
 }
 function Hunters() {
@@ -130,14 +134,21 @@ function Hunters() {
   const geometry = useMemo(hunterGeometry, [])
   const material = useMemo(() => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: hunterVertex, fragmentShader: hunterFragment, side: DoubleSide, uniforms: { ...air, uClock: { value: 0 } } }), [])
   useLayoutEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
-  useFrame(() => {
+  const beats = useMemo(() => sim.hunters.map((h) => h.phase), [])
+  useFrame((_, dt) => {
     material.uniforms.uClock.value = sim.time
-    sim.hunters.forEach((h, i) => ref.current?.setMatrixAt(i, m4.compose(h.pos, h.quat, s.setScalar(1))))
+    const life = geometry.getAttribute('aPhase') as InstancedBufferAttribute
+    sim.hunters.forEach((h, i) => {
+      beats[i] += Math.min(dt, 0.1) * (1.1 + 2.6 * h.beat)
+      life.setXYZ(i, beats[i], Math.min(1, 0.15 + h.beat), h.carry)
+      ref.current?.setMatrixAt(i, m4.compose(h.pos, h.quat, s.setScalar(1)))
+    })
+    life.needsUpdate = true
     if (ref.current) ref.current.instanceMatrix.needsUpdate = true
   })
   return <instancedMesh ref={ref} args={[geometry, material, sim.hunters.length]} frustumCulled={false} />
 }
 
 export function Creatures() {
-  return <><Floaters /><Giants /><Company /><Bolts /><Drifters /><Hunters /><Deep /></>
+  return <><Floaters /><Giants /><Company /><Bolts /><Drifters /><Hunters /><Deep /><Veils /><Nets /><Lights /></>
 }

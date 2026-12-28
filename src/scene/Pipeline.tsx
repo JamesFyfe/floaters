@@ -8,7 +8,7 @@ import { qualityPresets, spotTuning } from '../config/tuning.ts'
 import { weatherSpan } from '../game/sky.ts'
 import { sim } from '../game/sim.ts'
 import { useGame } from '../state/store.ts'
-import { air, linear, noiseTexture, ray, weatherTexture } from './air.ts'
+import { after, air, linear, noiseTexture, ray, weatherTexture } from './air.ts'
 import { bloomFragment, compositeFragment } from './shaders/composite.ts'
 import { cloudFragment, temporalFragment } from './shaders/clouds.ts'
 import { swirlFragment } from './shaders/swirl.ts'
@@ -39,7 +39,7 @@ function build() {
   const shift = { value: new Vector2() }
   const cloud = pass(cloudFragment, {
     ...air, ...ray, uNoise: { value: noiseTexture() }, uWeather: { value: weatherTexture() }, uSwirl: { value: swirl.texture },
-    uSceneDepth: { value: scene.depthTexture }, uJitter: { value: 0 }, uSteps: { value: 64 }, uGrow: { value: 0.03 }, uShift: shift,
+    uSceneDepth: { value: scene.depthTexture }, uJitter: { value: 0 }, uSteps: { value: 64 }, uGrow: { value: 0.03 }, uShift: shift, uDome: { value: new Vector4() },
   })
   const temporal = pass(temporalFragment, {
     ...ray, uNow: { value: march.textures[0] }, uNowDepth: { value: march.textures[1] }, uHistory: { value: null }, uSceneDepth: { value: scene.depthTexture }, uShift: shift,
@@ -118,6 +118,15 @@ export function Pipeline() {
     const fl = air.uFlash.value
     fl.set(sim.flash.x - pos.x + ray.uCam.value.x, sim.flash.y, sim.flash.z - pos.z + ray.uCam.value.z, sim.flash.power)
 
+    // Your own light catches the cloud round the nose.
+    if (fl.w < 0.05 && sim.beam.power > 0.02) {
+      look.set(0, 0, -170).applyQuaternion(sim.craft.quat).add(sim.craft.pos).sub(pos)
+      fl.set(look.x + ray.uCam.value.x, pos.y + look.y, look.z + ray.uCam.value.z, sim.beam.power * 0.16)
+    }
+    const { dome, domeAt } = sim.below
+    p.cloud.uniforms.uDome.value.set(domeAt.x - pos.x + ray.uCam.value.x, domeAt.z - pos.z + ray.uCam.value.z, dome * 4300, 4200)
+    ray.uCloudTop.value += dome * 4300
+
     // Creatures
     gl.setRenderTarget(p.scene)
     gl.setClearColor(0x000000, 0)
@@ -172,7 +181,10 @@ export function Pipeline() {
     })
     p.draw(gl, p.composite, null)
 
-    // The aircraft, over the top.
+    // What the clouds may hide, and the aircraft over the top.
+    after.uClouds.value = now.texture; after.uCloudDepth.value = p.march.textures[1]; after.uSceneDepth.value = p.scene.depthTexture
+    gl.getDrawingBufferSize(after.uFrame.value)
+    after.uNearFar.value.set(cam.near, cam.far); after.uFade.value = sim.fade
     gl.clearDepth()
     cam.layers.set(nearLayer)
     gl.render(scene, cam)

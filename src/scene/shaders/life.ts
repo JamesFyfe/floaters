@@ -52,7 +52,7 @@ precision highp sampler3D;
 in vec3 vLocal; in vec3 vWorld; in vec3 vN; in vec3 vObjN; in vec4 vKind;
 out vec4 outColor;
 uniform sampler3D uNoise;
-uniform float uClock; uniform float uGlow; uniform float uEye; uniform float uSang; uniform float uCalm; uniform float uDark; uniform float uShape;
+uniform float uClock; uniform float uGlow; uniform float uEye; uniform float uSang; uniform float uCalm; uniform float uDark; uniform float uShape; uniform float uOwn;
 uniform mat3 uTurn; uniform float uPale; uniform vec3 uLook; uniform vec3 uCraft; uniform vec3 uGlowTint; uniform float uScale;
 ${airGLSL}
 
@@ -235,7 +235,7 @@ void main() {
   }
   if (uShape > 0.) {
     // Only lightning shows it.
-    c = vec3(.5, .6, .95) * uFlash.w * uShape * (.06 + fres * .9 + glow * .1);
+    c = vec3(.5, .6, .95) * (uFlash.w + uOwn) * uShape * (.06 + fres * .9 + glow * .1);
   }
   outColor = vec4(c, 1.);
 }

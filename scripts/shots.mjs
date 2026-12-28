@@ -1,7 +1,7 @@
 // Pictures and frame rates of set scenes, with no window. Needs `npm run dev` running.
 //   node scripts/shots.mjs [name...]     software drawing, works anywhere
 //   GPU=1 node scripts/shots.mjs         real graphics: also prints frames per second with no cap
-// SIZE=960x540, DPR=1, QUALITY=low|medium|high, URL and CHROME change the defaults.
+// BARE=1 hides the instruments. SIZE=960x540, DPR=1, QUALITY=low|medium|high, URL and CHROME change the defaults.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
@@ -44,6 +44,23 @@ const scenes = {
   floater: { run: `fly(9); sim.tod=.07; const f=sim.floaters[0]; setInterval(()=>{ sim.craft.pos.copy(f.pos); sim.craft.pos.x+=750; sim.craft.pos.y+=150; sim.craft.pos.z+=2300 },5)` },
   high: { run: `fly(9); sim.tod=.1; const p=sim.craft.pos.clone().set(-14000,6600,9000); sim.nose=true; setInterval(()=>{sim.craft.pos.copy(p); sim.look.pitch=-.85},5)` },
   puff: { run: `fly(9); sim.tod=.1; const p=sim.craft.pos.clone().set(5200,900,-2500); setInterval(()=>sim.craft.pos.copy(p),5)` },
+  'm-bloom': { sim: 9, run: `fly(9); show('bloom')` },
+  'm-birth': { sim: 16, run: `fly(9); show('birth')` },
+  'm-hunt': { sim: 16, run: `fly(9); show('hunt')` },
+  'm-gather': { sim: 30, run: `fly(9); show('gather')` },
+  'm-song': { sim: 8, run: `fly(9); show('song')` },
+  'm-corridor': { sim: 9, run: `fly(9); show('corridor')` },
+  'm-nets': { sim: 1, run: `fly(9); show('nets')` },
+  'm-storm': { sim: 6, run: `fly(9); show('storm')` },
+  'm-city': { sim: 5, run: `fly(9); show('city')` },
+  'm-dome': { sim: 24, run: `fly(9); show('dome')` },
+  'm-fall': { sim: 9, run: `fly(9); show('fall')` },
+  veil: { sim: 5, run: `fly(9); show('corridor'); const v=sim.veils[0]; hold(v.pos.x+Math.sin(v.yaw)*650,v.pos.y+60,v.pos.z+Math.cos(v.yaw)*650,v.yaw+.5)` },
+  net: { sim: 3, run: `fly(9); show('nets'); const n=sim.nets.reduce((a,b)=>a.pos.distanceTo(sim.craft.pos)<b.pos.distanceTo(sim.craft.pos)?a:b); hold(n.pos.x+Math.sin(n.yaw)*n.r*1.5,n.pos.y+20,n.pos.z+Math.cos(n.yaw)*n.r*1.5,n.yaw)` },
+  sleep: { sim: 40, run: `fly(9); wake(); sim.tod=.72; const g=sim.giants[0]; follow(()=>g.pos,900,600,1500,.5)` },
+  flock: { sim: 26, run: `fly(9); show('gather'); const g=sim.giants[0]; follow(()=>g.pos,100,1150,1300,0); sim.nose=true` },
+  hunt: { sim: 14, run: `fly(9); show('hunt'); sim.nose=true; follow(()=>sim.hunters[2].pos,0,30,260,0)` },
+  tentacles: { sim: 14, run: `fly(9); sim.tod=.07; const f=sim.floaters[0]; follow(()=>f.pos,430,-420,520,.6)` },
   haze: { run: `fly(4); sim.tod=.06; sim.craft.pos.set(0,5200,0); sim.look.pitch=-.25` },
 }
 if (process.env.WAIT) for (const s of Object.values(scenes)) s.wait = Number(process.env.WAIT)
@@ -64,16 +81,29 @@ for (const name of names.length ? names : Object.keys(scenes)) {
   await page.reload()
   await page.waitForSelector('canvas', { timeout: 15000 })
   await page.waitForTimeout(800)
-  await page.evaluate(async ([run, quality]) => {
+  await page.evaluate(async ([run, quality, bare]) => {
     const { thermalsNear } = await import('/src/game/sky.ts')
     const near = () => thermalsNear(0, -4000, 1)[0]
     const fly = (goal = 0) => window.game.getState().set({ screen: 'fly', goal, quality })
     const wake = () => { const g = window.sim.giants[0]; g.awake = true; g.roll = 0; g.eye = 1; g.glow = 1 }
     window.sim.fade = 1
+    if (bare) document.head.append(Object.assign(document.createElement('style'), { textContent: '.hud { display: none !important }' }))
+    const { show } = await import('/src/game/life/events.ts')
+    // Keep the aircraft still, looking along a heading, or beside something that moves.
+    const hold = (x, y, z, yaw) => { window.pin = () => { const c = window.sim.craft; c.pos.set(x, y, z); c.quat.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)) } }
+    const follow = (at, x, y, z, yaw) => { window.pin = () => { const p = at(), c = window.sim.craft; c.pos.set(p.x + x, p.y + y, p.z + z); c.quat.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)) } }
+    void show; void hold; void follow
     void near; void fly; void wake
     // eslint-disable-next-line no-eval
     eval(`(() => { const sim = window.sim; ${run} })()`)
-  }, [scenes[name].run, quality])
+  }, [scenes[name].run, quality, !!process.env.BARE])
+  // Some things take a while to happen: run the world on without drawing it.
+  if (scenes[name].sim) await page.evaluate(async (seconds) => {
+    const { stepSim } = await import('/src/game/sim.ts')
+    for (let i = 0; i < seconds * 30; i++) { window.pin?.(); stepSim(1 / 30) }
+    if (window.pin) setInterval(window.pin, 5)
+    window.sim.fade = 1
+  }, scenes[name].sim)
   await page.waitForTimeout(scenes[name].wait ?? 3500)
   let fps = ''
   if (gpu) {

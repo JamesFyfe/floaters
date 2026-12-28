@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { allEntries, guide } from '../game/guide.ts'
 import { sim } from '../game/sim.ts'
 import { insightLeft, nextLevel, upgrades } from '../game/upgrades.ts'
-import { prompts } from '../game/input.ts'
+import { fillPrompts, prompts } from '../game/input.ts'
 import { useGame } from '../state/store.ts'
 
 export function FieldGuide() {
@@ -47,7 +47,7 @@ export function FieldGuide() {
                 {s.entries.map((e) => (
                   <li key={e.id} className={found.includes(e.id) ? 'got' : ''}>
                     <h3>{e.title}</h3>
-                    <p>{found.includes(e.id) ? e.text : e.hint}</p>
+                    <p>{found.includes(e.id) ? e.text : fillPrompts(e.hint, device)}</p>
                   </li>
                 ))}
               </ul>
