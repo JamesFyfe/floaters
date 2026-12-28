@@ -1,12 +1,16 @@
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix3, Matrix4, Mesh, Quaternion, ShaderMaterial, SplineCurve, Vector2, Vector3 } from 'three'
+import { BufferGeometry, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix3, Matrix4, Mesh, Quaternion, ShaderMaterial, SplineCurve, Vector2, Vector3 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { sim } from '../game/sim.ts'
 import { air, craftUniform, linear, noiseTexture } from './air.ts'
+import { Bolts } from './Bolts.tsx'
 import { Company } from './Company.tsx'
+import { makeFlyerGeometry } from './floaterGeometry.ts'
+import { Floaters } from './Floaters.tsx'
 import { makeGiantGeometry } from './giantGeometry.ts'
-import { drifterFragment, drifterVertex, giantFragment, giantVertex, hunterFragment, hunterVertex } from './shaders/life.ts'
+import { drifterFragment, drifterVertex, giantFragment, giantVertex } from './shaders/life.ts'
+import { hunterFragment, hunterVertex } from './shaders/floater.ts'
 
 const turn = new Matrix4()
 function giantMaterial(tint: string, dark = 0, shape = 0) {
@@ -117,22 +121,7 @@ function Drifters() {
 }
 
 function hunterGeometry() {
-  // A folded dart: a lozenge of skin from nose to tail with a ridge along the middle.
-  const nu = 36, nv = 24, pos: number[] = [], index: number[] = []
-  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
-    const u = i / nu, a = (j / nv) * Math.PI * 2
-    const w = 22 * Math.pow(Math.sin(Math.PI * Math.pow(u, 1.5)), 0.9) + 0.4 + 2.4 * Math.sin(Math.PI * Math.min(1, u * 2))
-    const c = Math.cos(a), t = (3.6 * Math.sin(Math.PI * Math.pow(u, 0.6)) + 0.2) * Math.pow(1 - Math.abs(c), 1.3)
-    pos.push(c * w, Math.sign(Math.sin(a)) * t, -30 + u * 62 + Math.abs(c) * w * 0.35)
-  }
-  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
-    const k = i * (nv + 1) + j
-    index.push(k, k + 1, k + nv + 1, k + 1, k + nv + 2, k + nv + 1)
-  }
-  const g = new BufferGeometry()
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3))
-  g.setIndex(index)
-  g.computeVertexNormals()
+  const g = makeFlyerGeometry()
   g.setAttribute('aPhase', new InstancedBufferAttribute(Float32Array.from(sim.hunters, (h) => h.phase), 1))
   return g
 }
@@ -150,5 +139,5 @@ function Hunters() {
 }
 
 export function Creatures() {
-  return <><Giants /><Company /><Drifters /><Hunters /><Deep /></>
+  return <><Floaters /><Giants /><Company /><Bolts /><Drifters /><Hunters /><Deep /></>
 }

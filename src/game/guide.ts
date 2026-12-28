@@ -1,9 +1,16 @@
-export type SpeciesId = 'giant' | 'drifter' | 'mote' | 'hunter' | 'lamp' | 'below' | 'spot'
+export type SpeciesId = 'floater' | 'giant' | 'drifter' | 'mote' | 'hunter' | 'lamp' | 'below' | 'spot'
 export type Entry = { id: string; title: string; hint: string; text: string; insight: number }
 export type Species = { id: SpeciesId; name: string; size: string; entries: Entry[] }
 
 /** The field guide. Hints say how to fill a blank; text is what you learn. */
 export const guide: Species[] = [
+  {
+    id: 'floater', name: 'Floater', size: '800 m to 1.5 km',
+    entries: [
+      { id: 'floater.portrait', title: 'Portrait', hint: 'Photograph one so it fills a good part of the picture.', text: 'A ribbed bag of warm hydrogen with the roots of a forest under it. It stays up by pumping out everything heavier.', insight: 20 },
+      { id: 'floater.bounce', title: 'Taut', hint: 'Come down on top of one, softly.', text: 'The skin gave, then threw the aircraft back up. She didn’t seem to notice.', insight: 15 },
+    ],
+  },
   {
     id: 'giant', name: 'Giant', size: '2 to 4 km',
     entries: [

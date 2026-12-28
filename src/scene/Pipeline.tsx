@@ -1,8 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import {
-  DepthTexture, FloatType, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera,
-  PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
+  DepthTexture, FloatType, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera,
+  PlaneGeometry, RGBAFormat, RepeatWrapping, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
 } from 'three'
 import { qualityPresets, spotTuning } from '../config/tuning.ts'
 import { weatherSpan } from '../game/sky.ts'
@@ -11,6 +11,7 @@ import { useGame } from '../state/store.ts'
 import { air, linear, noiseTexture, ray, weatherTexture } from './air.ts'
 import { bloomFragment, compositeFragment } from './shaders/composite.ts'
 import { cloudFragment, temporalFragment } from './shaders/clouds.ts'
+import { swirlFragment } from './shaders/swirl.ts'
 import { fullscreenVertex } from './shaders/common.ts'
 
 /** Things on this layer are drawn after the clouds: the aircraft and what is right beside it. */
@@ -33,9 +34,11 @@ function build() {
   march.textures[1].minFilter = march.textures[1].magFilter = NearestFilter
   const history = [0, 1].map(() => new WebGLRenderTarget(4, 4, { ...half, minFilter: LinearFilter, magFilter: LinearFilter }))
   const bloom = [0, 1].map(() => new WebGLRenderTarget(4, 4, half))
+  const swirl = new WebGLRenderTarget(2048, 2048, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping })
+  const drawSwirl = pass(swirlFragment, { uNoise: { value: noiseTexture() } })
   const shift = { value: new Vector2() }
   const cloud = pass(cloudFragment, {
-    ...air, ...ray, uNoise: { value: noiseTexture() }, uWeather: { value: weatherTexture() },
+    ...air, ...ray, uNoise: { value: noiseTexture() }, uWeather: { value: weatherTexture() }, uSwirl: { value: swirl.texture },
     uSceneDepth: { value: scene.depthTexture }, uJitter: { value: 0 }, uSteps: { value: 64 }, uGrow: { value: 0.03 }, uShift: shift,
   })
   const temporal = pass(temporalFragment, {
@@ -49,7 +52,7 @@ function build() {
     uMoons: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
     uMoonTint: { value: [linear('#e8cf7a'), linear('#d9d2c4'), linear('#a99a88'), linear('#7d7064')] },
   })
-  const blur = pass(bloomFragment, { uFrom: { value: null }, uDir: { value: new Vector2() }, uCut: { value: 0 } })
+  const blur = pass(bloomFragment, { uFrom: { value: null }, uDir: { value: new Vector2() }, uCut: { value: 0 }, uVeil: { value: null } })
   const quad = new Mesh(new PlaneGeometry(2, 2), cloud)
   quad.frustumCulled = false
   const stage = new Scene()
@@ -60,7 +63,7 @@ function build() {
     gl.setRenderTarget(target)
     gl.render(stage, eye)
   }
-  return { scene, march, history, bloom, cloud, temporal, composite, blur, draw, flip: 0, frame: 0, w: 0, h: 0, cw: 0, ch: 0, hw: 0, hh: 0, prevView: new Matrix4(), prevPos: new Vector3(), msaa: -1 }
+  return { swirl, drawSwirl: drawSwirl as ShaderMaterial | null, scene, march, history, bloom, cloud, temporal, composite, blur, draw, flip: 0, frame: 0, w: 0, h: 0, cw: 0, ch: 0, hw: 0, hh: 0, prevView: new Matrix4(), prevPos: new Vector3(), msaa: -1 }
 }
 
 // Four moons on slow arcs: direction seed, size as drawn (larger than life), speed.
@@ -77,7 +80,7 @@ export function Pipeline() {
   const quality = useGame((s) => s.quality)
   const { gl } = useThree()
   useEffect(() => { gl.autoClear = false }, [gl])
-  useEffect(() => () => { p.scene.dispose(); p.march.dispose(); p.history.forEach((t) => t.dispose()); p.bloom.forEach((t) => t.dispose()) }, [p])
+  useEffect(() => () => { p.scene.dispose(); p.swirl.dispose(); p.march.dispose(); p.history.forEach((t) => t.dispose()); p.bloom.forEach((t) => t.dispose()) }, [p])
 
   useFrame(({ gl, scene, camera, size }) => {
     const cam = camera as PerspectiveCamera
@@ -98,6 +101,8 @@ export function Pipeline() {
     const restart = hw !== p.hw || hh !== p.hh
     if (restart) { p.hw = hw; p.hh = hh; p.history.forEach((t) => t.setSize(hw, hh)) }
     p.frame++
+    // The deck's map is drawn once.
+    if (p.drawSwirl) { p.draw(gl, p.drawSwirl, p.swirl); p.drawSwirl = null }
     cam.updateMatrixWorld()
     const pos = cam.position
     ray.uCamBasis.value.extractRotation(cam.matrixWorld)
@@ -141,7 +146,7 @@ export function Pipeline() {
 
     // Glow
     const b = p.blur.uniforms
-    b.uFrom.value = p.scene.texture; b.uCut.value = 0.9; b.uDir.value.set(1.6 / p.bloom[0].width, 0)
+    b.uFrom.value = p.scene.texture; b.uCut.value = 0.9; b.uVeil.value = now.texture; b.uDir.value.set(1.6 / p.bloom[0].width, 0)
     p.draw(gl, p.blur, p.bloom[1])
     b.uFrom.value = p.bloom[1].texture; b.uCut.value = 0; b.uDir.value.set(0, 1.6 / p.bloom[0].height)
     p.draw(gl, p.blur, p.bloom[0])

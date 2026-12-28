@@ -73,6 +73,14 @@ export function cloudAt(x: number, y: number, z: number) {
   return Math.min(1, shape(-1500, -600 + 3500 * tall * tall, (0.44 + 0.3 * tall) * (1 - chasm * 0.85)) * 2.5)
 }
 
+/** True where the deep canyons are open air. The cloud shader has the same walls. */
+export function canyonOpen(x: number, y: number, z: number) {
+  const h = (y + 7000) / 5300
+  if (h > 1) return true
+  const rough = noiseAt((x / 4000 + 0.37) * cloudPeriod, ((y * 2.2) / 4000 + 0.37) * cloudPeriod, (z / 4000 + 0.37) * cloudPeriod) - 0.6
+  return noiseAt(x, 2900, z) + rough * 0.3 < 0.625 + 0.075 * h * h + 0.12 * smooth(0.75, 1, h) - 0.01
+}
+
 export const layerAt = (y: number) => layers.find((l) => y >= l.floor)!
 
 export type Thermal = { x: number; z: number; strength: number }
@@ -120,22 +128,22 @@ const mix3 = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] 
 export function lightAt(tod: number) {
   const a = tod * Math.PI * 2
   const el = Math.sin(a)
-  const sun = norm([Math.cos(a) * 0.92, el, 0.38])
+  const sun = norm([Math.cos(a) * 0.8, el, -0.55])
   const day = smooth(-0.1, 0.22, el)
   const low = 1 - smooth(0.02, 0.5, el)
   const sunUp = smooth(-0.1, 0.03, el)
   const moonUp = 1 - smooth(-0.22, -0.1, el)
   const moon = norm([-0.45, 0.62, -0.5])
   const key = sunUp > 0.001 ? sun : moon
-  const sunCol = mix3([5.6, 4.9, 4.1], [6.2, 2.7, 1.05], low).map((v) => v * sunUp)
+  const sunCol = mix3([6.0, 4.95, 3.75], [6.6, 3.35, 1.45], low).map((v) => v * sunUp)
   const moonCol = [0.2, 0.27, 0.42].map((v) => v * moonUp)
   return {
     sun, moon, day, low, elevation: el,
     key: key as [number, number, number],
     keyColor: sunCol.map((v, i) => v + (sunUp > 0.001 ? 0 : moonCol[i])) as [number, number, number],
-    zenith: mix3([0.008, 0.013, 0.035], mix3([0.075, 0.2, 0.47], [0.09, 0.12, 0.33], low), day),
-    horizon: mix3([0.022, 0.026, 0.05], mix3([0.7, 0.55, 0.4], [0.86, 0.39, 0.19], low), day),
-    ambient: mix3([0.03, 0.04, 0.075], mix3([0.44, 0.46, 0.52], [0.33, 0.25, 0.32], low), day),
+    zenith: mix3([0.008, 0.013, 0.035], mix3([0.105, 0.15, 0.245], [0.10, 0.105, 0.185], low), day),
+    horizon: mix3([0.022, 0.026, 0.05], mix3([0.70, 0.53, 0.395], [0.82, 0.47, 0.235], low), day),
+    ambient: mix3([0.03, 0.04, 0.075], mix3([0.40, 0.375, 0.37], [0.35, 0.265, 0.25], low), day),
   }
 }
 function norm(v: number[]): [number, number, number] {

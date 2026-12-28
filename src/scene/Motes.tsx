@@ -30,7 +30,7 @@ const looseFragment = /* glsl */ `
 precision highp float;
 in float vA; in float vEnd; out vec4 outColor;
 uniform float uDay;
-void main() { outColor = vec4(mix(vec3(.45, 1., .85), vec3(.93, 1., .92), uDay * .8), vA * (1. - vEnd * .7)); }
+void main() { outColor = vec4(mix(vec3(.55, .95, .80), vec3(1., .93, .78), uDay), vA * (1. - vEnd * .7)); }
 `
 /** Columns of motes riding rising air. */
 const columnVertex = /* glsl */ `
@@ -61,7 +61,7 @@ uniform float uDay;
 void main() {
   float d = length(gl_PointCoord - .5) * 2.;
   float core = smoothstep(.55, .1, d), halo = smoothstep(1., 0., d);
-  vec3 c = mix(vec3(.05, .72, .62), vec3(.34, .92, .46), vHue);
+  vec3 c = mix(mix(vec3(.05, .72, .62), vec3(.34, .92, .46), vHue), mix(vec3(.95, .60, .18), vec3(1., .82, .42), vHue), uDay);
   c = mix(c, vec3(1.), core * .65);
   outColor = vec4(c, vA * (core * .9 + halo * mix(.5, .38, uDay)));
 }

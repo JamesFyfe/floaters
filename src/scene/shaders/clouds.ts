@@ -14,6 +14,7 @@ layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outDepth;
 uniform sampler3D uNoise;
 uniform sampler2D uWeather;
+uniform sampler2D uSwirl;
 uniform sampler2D uSceneDepth;
 uniform float uJitter;
 uniform int uSteps;
@@ -30,6 +31,9 @@ float shape(float y, float n, float base, float top, float cover) {
   float profile = smoothstep(0., .14, h) * (1. - smoothstep(.5, 1., h));
   return max(0., n * (.45 + .55 * profile) * min(1., profile * 3.) - (1. - cover)) / cover;
 }
+
+/** Where the main deck's surface lies above a point of its map. */
+float deckTop(vec3 sw, float tall) { return -1500. + 620. * sw.r + 320. * tall - 260. * sw.b; }
 
 float crease;   // how deep between lumps the last close look was: 0 in a fold, 1 on a crown
 
@@ -49,6 +53,16 @@ float density(vec3 p, float lod, bool fine) {
   } else if (p.y > -1500. && p.y < 3000.) {
     float n = textureLod(uNoise, p / 8000., lod).r;
     d = shape(p.y, n, -1500., -600. + 3500. * w.r * w.r, (.44 + .30 * w.r) * (1. - w.g * .85));
+  }
+  if (p.y < -350. && p.y > -2250. && sr > EDGE * .8) {
+    vec3 sw = textureLod(uSwirl, p.xz / 64000., lod * 1.4).rgb;
+    float under = deckTop(sw, w.r) - p.y;
+    // The weather map is coarse, so its chasms are bent and softened, differently at each height.
+    vec3 stir = p / vec3(3000., 1900., 3000.);
+    vec2 bent = p.xz + (vec2(textureLod(uNoise, stir, lod).r, textureLod(uNoise, stir + .43, lod).r) - .55) * 2400.;
+    float chasm = (textureLod(uWeather, (bent + vec2(170., 90.)) / 64000., 0.).g + textureLod(uWeather, (bent - vec2(90., 170.)) / 64000., 0.).g + textureLod(uWeather, (bent + vec2(-150., 160.)) / 64000., 0.).g) / 3.;
+    float gap = (1. - chasm) * smoothstep(.10, .26, textureLod(uSwirl, p.xz / 64000., 3.5).r);
+    d = max(d, smoothstep(0., 420., under) * smoothstep(-2250., -1850., p.y) * smoothstep(.15, .6, gap) * .8);
   }
   if (p.y < -1700. && p.y > -7000.) {
     // Canyons: walls that keep their plan from top to bottom, narrowing as they rise.
@@ -86,13 +100,22 @@ float phase(float mu) {
   return mix(b, a, .42) * .25;
 }
 
-vec3 tint(float y, float n, float tall) {
-  vec3 cream = vec3(1., .955, .875), honey = vec3(.97, .72, .53), rust = vec3(.72, .32, .17), slate = vec3(.34, .40, .47);
-  vec3 c = mix(honey, cream, smoothstep(-1000., 800., y + n * 500.) * smoothstep(.02, .55, tall + .12));
-  c = mix(vec3(.86, .43, .27), c, smoothstep(-1300., 100., y + tall * 900.));
-  vec3 strata = mix(rust, vec3(.93, .66, .40), smoothstep(.1, .9, sin(y * .0125 + sin(y * .0047) * 2. + n * 2.) * .5 + .5) * .75);
-  c = mix(strata, c, smoothstep(-2100., -1100., y));
-  return mix(slate, c, smoothstep(-6600., -4700., y));
+vec3 tint(vec3 p, float n, float tall, vec3 sw) {
+  float y = p.y;
+  vec3 pearl = vec3(.97, .935, .88), cream = vec3(.96, .85, .69), ochre = vec3(.80, .55, .33), rust = vec3(.46, .185, .105), wine = vec3(.27, .085, .065);
+  // The deck: bands of rust, ochre, cream and pearl, wound together.
+  vec3 deck = mix(wine, rust, smoothstep(.05, .30, sw.g));
+  deck = mix(deck, ochre, smoothstep(.28, .50, sw.g));
+  deck = mix(deck, cream, smoothstep(.46, .66, sw.g));
+  deck = mix(deck, pearl, smoothstep(.62, .85, sw.g + sw.r * .18));
+  deck = mix(deck, vec3(.88, .56, .30), sw.b * .5);
+  vec3 tops = mix(mix(cream, deck, .35), pearl, smoothstep(-300., 1300., y + n * 400.));
+  vec3 c = mix(deck, tops, smoothstep(-900., 250., y));
+  // Canyons: umber and dark red, in uneven layers.
+  vec3 strata = mix(vec3(.25, .085, .055), vec3(.62, .25, .13), smoothstep(.2, 1., sin(y * .0085 + sin(y * .0031) * 2.4 + n * 2.6) * .5 + .5));
+  strata = mix(strata, vec3(.40, .20, .15), .35);
+  c = mix(strata, c, smoothstep(-2900., -1900., y));
+  return mix(mix(vec3(.30, .31, .43), vec3(.36, .27, .22), n * .55), c, smoothstep(-6000., -4700., y));
 }
 
 void main() {
@@ -169,7 +192,7 @@ void main() {
       ls *= 1.9;
     }
     float ext = .019;
-    vec3 col = tint(p.y, d, textureLod(uWeather, p.xz / 64000., 0.).r);
+    vec3 col = tint(p, d, 0., textureLod(uSwirl, p.xz / 64000., lod).rgb);
     float red = 1. - smoothstep(EDGE * .72, EDGE * 1.15, length(p.xz - uSpot));
     float band = sin(p.y * .006 + length(p.xz - uSpot) * .004 + d * 2.) * .5 + .5;
     col = mix(col, mix(vec3(.56, .11, .05), vec3(.93, .38, .21), band * .75), red * smoothstep(-6000., -3000., p.y));
@@ -178,16 +201,24 @@ void main() {
     float sun = exp(-od * ext) * ph0 + .46 * exp(-od * ext * .26) * ph1 + .20 * exp(-od * ext * .06) * ph2;
     // Light that has been through a lot of cloud comes out in the cloud's own colour.
     vec3 deepen = mix(vec3(1.), col, clamp(od * ext * .16, 0., .8));
-    vec3 light = uKeyColor * deepen * sun * powder * mix(1., fold, .6) * sunDepth(p.y) * 1.22;
+    vec3 light = uKeyColor * deepen * sun * powder * mix(1., fold, .6) * sunDepth(p.y) * 1.34;
     float up = clamp((p.y + 1500.) / 3800., 0., 1.);
-    light += (uAmbient * vec3(.80, .93, 1.22) * mix(.13, .50, up) + uHorizon * .06) * open * mix(1.15, .6, d) * fold;
+    light += (uAmbient * vec3(.80, .93, 1.22) * mix(.12, .40, up) + uHorizon * .06) * open * mix(1.15, .6, d) * fold;
     float deep = smoothstep(-3600., -5600., p.y);
     // Down here the sun is gone, so shape comes from what little falls from straight above.
     float roof = deep > 0. ? exp(-3.2 * density(p + vec3(0., 260., 0.), lod + .5, false)) : 1.;
     light += murk(p.y) * mix(.45, (.18 + 3.4 * roof * roof) * mix(.55, 1.1, crease), deep);
-    vec3 fl = uFlash.xyz - p;
-    light += vec3(.75, .85, 1.25) * uFlash.w * exp(-length(fl) / 900.) * 7.;
+    // Lightning lights the cloud round it, near white close by and violet farther off.
+    float fd = length((uFlash.xyz - p) * vec3(1., .55, 1.));
+    light += (vec3(1.1, 1.1, 1.4) * exp(-fd / 420.) * 9. + vec3(.42, .45, .95) * exp(-fd / 1500.) * 1.1) * uFlash.w * mix(.4, 1.15, crease);
     vec3 lit = col * light;
+    // The red layer smolders: heat shows through where the cloud is thin and folded.
+    float hot = smoothstep(-2300., -3100., p.y) * smoothstep(-5500., -4500., p.y);
+    if (hot > 0.) {
+      float vein = textureLod(uNoise, p / vec3(5200., 3600., 5200.) + vec3(.1, uTime * .0012, .3), lod).r;
+      float e = smoothstep(.64, .90, vein) * mix(1., .05, smoothstep(.0, .75, crease));
+      lit += (vec3(1.5, .24, .045) * e + vec3(2.2, .95, .28) * e * e * e) * hot * .26;
+    }
     float hz = hazeAmount(t, uCam.y, p.y);
     hz = max(hz, smoothstep(-6500., -7600., p.y) * .94);
     lit = mix(lit, hazeColor(dir, mix(uCam.y, p.y, .6)), hz);

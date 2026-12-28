@@ -61,9 +61,9 @@ vec3 sky(vec3 d, float y) {
     float w1 = texture(uNoise, vec3(q * vec2(1.5, 3.2), .30 + uTime * .0006)).r;
     float w2 = texture(uNoise, vec3(q * vec2(4., 26.) + w1 * .12, .62)).r;
     float w3 = texture(uNoise, vec3(q * vec2(9., 74.) + w1 * .22 + w0 * .2, .17)).r;
-    float wisp = smoothstep(.40, .92, w1 * .8 + (w0 - .5) * .9) * smoothstep(.25, .85, w2 * .62 + w3 * .42) * smoothstep(.015, .16, e) * (1. - .55 * smoothstep(.5, 1., e));
+    float wisp = smoothstep(.52, 1.02, w1 * .8 + (w0 - .5) * .9) * smoothstep(.25, .85, w2 * .62 + w3 * .42) * smoothstep(.015, .16, e) * (1. - .55 * smoothstep(.5, 1., e));
     vec3 lit = uHorizon * .85 + uKeyColor * (.045 + .16 * pow(mu, 5.));
-    c = mix(c, lit, wisp * .7);
+    c = mix(c, lit, wisp * .62);
   }
   // Night
   float night = 1. - uDay;
@@ -98,6 +98,8 @@ vec3 sky(vec3 d, float y) {
   c = mix(c, below, smoothstep(.012, -.05, e));
   float deep = 1. - smoothstep(-2600., 300., y);
   vec3 m = hazeColor(d, y - 3200. * smoothstep(0., -.24, e)) * (1. + max(e, 0.) * .9);
+  // From inside the storm, what light there is comes down orange from above.
+  m += vec3(.30, .135, .045) * smoothstep(-.05, .55, e) * smoothstep(-7600., -6000., y) * smoothstep(-3600., -5000., y) * (.15 + .85 * uDay) * .5;
   return mix(c, m, deep);
 }
 
@@ -147,18 +149,18 @@ void main() {
     }
     open /= 14.;
     float near = exp(-length(to * vec2(uTan.x / uTan.y, 1.)) * 2.1);
-    col += uKeyColor * open * open * near * uSunAt.z * .11;
+    col += uKeyColor * open * open * near * uSunAt.z * .19;
   }
   col += texture(uBloom, vUv).rgb * .6;
   vec2 q = vUv - .5;
-  col *= 1. - dot(q, q) * (.42 + uSpeed * .5);
+  col *= 1. - dot(q, q) * (.66 + uSpeed * .5);
   col += vec3(1., .25, .05) * uHot * dot(q, q) * .5;
   col = film(col);
   col = pow(col, vec3(1. / 2.2));
   // Grade: deeper shadows, a little more colour.
   col = mix(col, col * col * (3. - 2. * col), .34);
   float grey = dot(col, vec3(.3, .55, .15));
-  col = max(vec3(0.), mix(vec3(grey), col, 1.14));
+  col = max(vec3(0.), mix(vec3(grey), col, 1.05));
   col += (h21(gl_FragCoord.xy + fract(uTime) * 61.) - .5) * .014;
   outColor = vec4(col * uFade, 1.);
 }
@@ -171,11 +173,13 @@ out vec4 outColor;
 uniform sampler2D uFrom;
 uniform vec2 uDir;
 uniform float uCut;
+uniform sampler2D uVeil;   // how much cloud hides, so nothing behind one glows through it
 void main() {
   vec3 c = vec3(0.); float w = 0.;
   for (int i = -6; i <= 6; i++) {
     float g = exp(-float(i * i) / 14.);
     vec3 s = texture(uFrom, vUv + uDir * float(i)).rgb;
+    if (uCut > 0.) s *= texture(uVeil, vUv + uDir * float(i)).a;
     if (uCut > 0.) s = min(max(s - uCut, 0.), vec3(6.));
     c += s * g; w += g;
   }

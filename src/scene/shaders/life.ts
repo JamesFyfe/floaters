@@ -100,7 +100,7 @@ void main() {
   }
   h += pleat * .10 - veins * .06;
 
-  vec3 back = vec3(.085, .075, .225), flank = vec3(.30, .070, .18), under = vec3(.92, .70, .60), dark = vec3(.030, .028, .085);
+  vec3 back = vec3(.115, .090, .105), flank = vec3(.27, .155, .130), under = vec3(.90, .74, .57), dark = vec3(.040, .030, .038);
   vec3 col = mix(flank, back, smoothstep(.1, .85, vObjN.y));
   col = mix(col, under, belly * .85);
   float mottle = texture(uNoise, L / vec3(560., 420., 1500.)).r;
@@ -112,14 +112,14 @@ void main() {
     float rand = fract(sin(dot(floor(g), vec2(12.99, 78.23))) * 43758.5);
     float r0 = length(fract(g) - .5 - (rand - .5) * .3);
     float spot = smoothstep(.12 + .20 * rand, .06 + .16 * rand, r0) * (.35 + .65 * rand);
-    col = mix(col, vec3(.70, .56, .74), spot * .62 * smoothstep(-.05, .45, vObjN.y));
+    col = mix(col, vec3(.84, .70, .52), spot * .62 * smoothstep(-.05, .45, vObjN.y));
     // A soft lighter edge where dark back meets pale belly.
-    col = mix(col, vec3(.86, .34, .30), exp(-pow((vObjN.y + .22) * 5.5, 2.)) * .55);
+    col = mix(col, vec3(.80, .42, .28), exp(-pow((vObjN.y + .22) * 5.5, 2.)) * .55);
   }
   // Color drifts over her like cloud shadow, quicker when she sings.
   float drift = texture(uNoise, L / vec3(1100., 1100., 1700.) + vec3(0., uClock * .006, -uClock * .022)).r;
   float flush = smoothstep(.56, .78, drift) * (1. - uDark);
-  if (body) col = mix(col, mix(vec3(.05, .20, .34), vec3(.42, .10, .34), smoothstep(-.1, .5, sin(uClock * .13 + L.z * .0011))), flush * .55 * (1. - belly * .7));
+  if (body) col = mix(col, mix(vec3(.10, .17, .19), vec3(.33, .19, .16), smoothstep(-.1, .5, sin(uClock * .13 + L.z * .0011))), flush * .55 * (1. - belly * .7));
   // The face: a long seam of a mouth with pale lips, and gills that open as she breathes.
   float mouth = 0., slits = 0., gill = 0.;
   if (body && uDark < .5) {
@@ -142,9 +142,9 @@ void main() {
   float bands = sin(L.z * .013 + mottle * 6.) * .5 + .5;
   col = mix(col, col * vec3(.80, .66, .58), bands * .35 * (1. - belly));
   col *= mix(.80, .62, smoothstep(150., 1200., far)) + mix(.30, .55, smoothstep(150., 1200., far)) * h;
-  if (fin) { col = mix(mix(col, vec3(.24, .07, .15), .7), vec3(.92, .33, .17), smoothstep(.05, .85, vKind.y)); col = mix(col, vec3(.10, .03, .11), veins * .7); }
+  if (fin) { col = mix(mix(col, vec3(.25, .11, .10), .7), vec3(.80, .44, .26), smoothstep(.05, .85, vKind.y)); col = mix(col, vec3(.16, .055, .05), veins * .7); }
   if (tendril) col = mix(vec3(.80, .55, .42), vec3(.95, .78, .62), vKind.y);
-  if (frond) col = mix(vec3(.55, .08, .20), vec3(1., .42, .34), smoothstep(.0, .5, vKind.y) * .6 + barb * .5);
+  if (frond) col = mix(vec3(.50, .14, .13), vec3(.92, .54, .38), smoothstep(.0, .5, vKind.y) * .6 + barb * .5);
   if (garden) col = mix(vec3(.10, .10, .12), vKind.w > .5 ? vec3(.62, .10, .12) : vec3(.07, .30, .26), vKind.y);
   // Dark cousins in the deep share the shape and nothing else.
   col = mix(col, vec3(.035, .045, .06) * (.6 + h), uDark);
@@ -165,7 +165,7 @@ void main() {
   vec3 light = uKeyColor * wrap * shade * shadow * sunD * .235;
   light += uKeyColor * vec3(1., .46, .24) * thru * sunD * .20;
   // Light sinks into skin and comes out red along the edge of shadow.
-  light += uKeyColor * vec3(1., .20, .16) * exp(-pow((nl - .02) * 4.2, 2.)) * sunD * (body ? .075 : .03) * (1. - uDark);
+  light += uKeyColor * vec3(1., .20, .16) * exp(-pow((nl - .02) * 4.2, 2.)) * sunD * (body ? .032 : .02) * (1. - uDark);
   float ao = garden ? .45 + .55 * vKind.y : mix(.55 + .6 * h, .78 + .26 * h, 1. - smoothstep(60., 500., far));
   light += (uAmbient * (.46 + .34 * N.y) + uHorizon * vec3(1., .8, .62) * .12 * (1. - N.y)) * skyD * ao;
   light += murk(vWorld.y) * 1.2;
@@ -180,7 +180,7 @@ void main() {
   if (body || fin) {
     float ndv = clamp(dot(N, V), 0., 1.);
     vec3 film = .5 + .5 * cos(6.283 * (vec3(0., .33, .62) + ndv * 1.3 + mottle * .8 + drift * .6));
-    c += film * vec3(.55, .8, 1.) * (uHorizon * skyD * .16 + uKeyColor * wrap * sunD * .035) * pow(1. - ndv, 1.6) * (1. - belly * .7) * (1. - uDark) * (1. - uPale);
+    c += mix(vec3(dot(film, vec3(.33))), film, .6) * vec3(.9, .85, .8) * (uHorizon * skyD * .16 + uKeyColor * wrap * sunD * .035) * pow(1. - ndv, 1.6) * (1. - belly * .7) * (1. - uDark) * (1. - uPale);
   }
 
   // Living light: rows down the flank, brighter in the dark, running nose to tail when she sings.
@@ -283,8 +283,8 @@ void main() {
   float gore = pow(abs(sin(az * 7.)), 6.);
   // Each has a color of its own: rose, amber, or lilac.
   float who = fract(vLife.x * 3.7);
-  vec3 warm = mix(vec3(.88, .34, .26), vec3(.92, .56, .22), smoothstep(.3, .5, who));
-  warm = mix(warm, vec3(.50, .34, .80), smoothstep(.62, .8, who));
+  vec3 warm = mix(vec3(.80, .40, .33), vec3(.84, .56, .28), smoothstep(.3, .5, who));
+  warm = mix(warm, vec3(.56, .40, .50), smoothstep(.62, .8, who));
   vec3 col = mix(warm, warm * vec3(.55, .28, .42), smoothstep(.1, 1., vL.y) * .8 + gore * .3);
   // Branching canals inside the bell, and a pale frilled skirt.
   float canal = pow(1. - abs(sin(az * 7. + sin(vL.y * 9.) * .22)), 14.) * smoothstep(.96, .5, vL.y) * bell;
@@ -305,49 +305,6 @@ void main() {
   float beat = .6 + .4 * sin(uClock * 1.5 + vLife.x);
   float run = pow(.5 + .5 * sin(uClock * 1.5 + vLife.x - smoothstep(1., -.35, vL.y) * 3. - 1.), 4.);
   c += vec3(.35, .95, .85) * (spots * (.7 + 1.2 * run) + canal * run * .8 + rim * .28 + (vL.y < -.4 ? .3 : 0.)) * vLife.z * need * beat;
-  outColor = vec4(c, 1.);
-}
-`
-
-export const hunterVertex = /* glsl */ `
-in float aPhase;
-out vec3 vL; out vec3 vWorld; out vec3 vN;
-uniform float uClock;
-void main() {
-  vec3 p = position; vL = p;
-  float s = abs(p.x) / 22.;
-  // Stingray wings: the wave runs from nose to tail and grows toward the tips.
-  p.y += sin(uClock * 5.5 + aPhase - s * 1.6 - p.z * .09) * s * s * 7.;
-  p.y += sin(uClock * 5.5 + aPhase - p.z * .08) * smoothstep(5., 34., p.z) * 1.6;
-  p.x += sin(uClock * 4. + aPhase + p.z * .06) * smoothstep(0., 34., p.z) * 2.;
-  vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.);
-  vWorld = w.xyz;
-  vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
-  gl_Position = projectionMatrix * viewMatrix * w;
-}
-`
-export const hunterFragment = /* glsl */ `
-precision highp float;
-in vec3 vL; in vec3 vWorld; in vec3 vN;
-out vec4 outColor;
-uniform float uClock;
-${airGLSL}
-void main() {
-  vec3 V = normalize(cameraPosition - vWorld), N = normalize(vN);
-  if (dot(N, V) < 0.) N = -N;
-  float ribs = pow(abs(sin(vL.z * .42 + abs(vL.x) * .25)), 8.);
-  float stripe = smoothstep(.1, .5, sin(vL.z * .34 - abs(vL.x) * .55 + sin(vL.x * .4) * .6));
-  vec3 col = mix(vec3(.10, .035, .05), vec3(.34, .08, .07), smoothstep(2., 22., abs(vL.x)));
-  if (vL.y < 0.) col = mix(col, vec3(.62, .40, .30), .6);
-  col = mix(col, vec3(.90, .38, .12), stripe * .6 * smoothstep(1., 7., abs(vL.x)));
-  col = mix(col, vec3(.75, .52, .38), ribs * .25);
-  float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y);
-  float back = pow(clamp(dot(-V, uKey), 0., 1.), 3.);
-  vec3 c = col * (uKeyColor * (clamp(dot(N, uKey), 0., 1.) * .22 + back * .08) * sunD + uAmbient * .7 * skyD + murk(vWorld.y) * 1.1);
-  c += murk(vWorld.y) * pow(1. - abs(dot(N, V)), 3.) * .6;
-  float eyes = smoothstep(1.5, .6, length(vec2(abs(vL.x) - 2.6, vL.z + 24.))) * step(0., vL.y);
-  c += vec3(1.8, .5, .12) * eyes * 2.;
-  c += vec3(1.3, .28, .08) * smoothstep(.985, 1., sin(vL.z * .8 - uClock * 6.)) * smoothstep(3., 0., abs(abs(vL.x) - 6.)) * .8;
   outColor = vec4(c, 1.);
 }
 `

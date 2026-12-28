@@ -6,7 +6,7 @@ import { backHeight, eyeSpot, giantHalf, padU, padZ, skinDistance, swim } from '
 import { entryById, goals } from './guide.ts'
 import { rng } from './noise.ts'
 import { modsFor } from './upgrades.ts'
-import { advanceTime, cloudAt, layerAt, liftAt, spotDistance, thermalsNear } from './sky.ts'
+import { advanceTime, canyonOpen, cloudAt, layerAt, liftAt, spotDistance, thermalsNear } from './sky.ts'
 
 export type Giant = {
   pos: Vector3; quat: Quaternion; vel: Vector3; scale: number; roll: number; yaw: number
@@ -22,6 +22,8 @@ export type Drifter = { pos: Vector3; vel: Vector3; size: number; phase: number;
   flip: number
 }
 export type Hunter = { pos: Vector3; vel: Vector3; quat: Quaternion; phase: number; slot: Vector3 }
+/** The great balloons. `r` is half her width. */
+export type Floater = { pos: Vector3; r: number; phase: number; yaw: number; base: number }
 export type Lamp = { pos: Vector3; quat: Quaternion; phase: number; scale: number; glow: number }
 export type Sound = 'call' | 'giant' | 'drifter' | 'thunder' | 'shutter' | 'bump' | 'found' | 'dock' | 'launch' | 'groan' | 'hunter' | 'fit'
 /** `size` is a Giant's scale. `answer` is the song she gives back to a call. */
@@ -58,6 +60,7 @@ export const sim = {
   speed: 150,
   giants: [oldOne, makeGiant(2900, 1250, -11200, 0.72, 2), makeGiant(-4300, 300, -12300, 1.2, 4), makeGiant(900, 1500, -14800, 0.5, 1), ...gathered] as Giant[],
   drifters: [] as Drifter[],
+  floaters: [] as Floater[],
   hunters: [] as Hunter[],
   hunt: { mode: 'away' as 'away' | 'chase' | 'lead', timer: 0 },
   lamps: [] as Lamp[],
@@ -94,6 +97,10 @@ for (let i = 0; i < 16; i++) {
     slot: V((i % 2 ? 1 : -1) * (60 + (i % 8) * 18), -34 + r() * 30, -120 + r() * 130), bored: 0, joined: 0, home: i % 4, glow: 0.5, flip: 1,
   })
 }
+for (const [x, y, z, size] of [
+  [-1650, 1050, -3900, 720], [1500, 420, -2700, 470], [-4300, 750, -6600, 430], [2300, 1450, -7000, 400], [4300, 800, -6400, 520], [5200, 1100, -11500, 560], [-6900, 1000, -10500, 600],
+  [-3000, 1500, -15500, 480], [7600, 900, -16500, 700], [-9500, 800, -5200, 540], [9300, 1200, -3800, 620], [-3600, 900, 3300, 560], [3400, 1200, 4600, 480], [900, 1700, -19500, 640],
+]) sim.floaters.push({ pos: V(x, y, z), r: size, phase: r() * 60, yaw: r() * 6.28, base: y })
 for (let i = 0; i < 3; i++) sim.hunters.push({ pos: V(0, -30000, 0), vel: V(0, 0, -150), quat: new Quaternion(), phase: i * 2, slot: V((i - 1) * 90, i === 1 ? 14 : -8, i === 1 ? -150 : -90) })
 for (let i = 0; i < 3; i++) sim.lamps.push({ pos: V(0, -30000, 0), quat: new Quaternion(), phase: i * 2.1, scale: 0.1 + i * 0.035, glow: 1 })
 
@@ -212,6 +219,47 @@ function stepGiants(dt: number) {
     if (able.length) { const g = able[Math.floor(r() * able.length)]; g.sang = 0; sing(g, 0.6) }
   }
   if (sim.nearest.d > 170) sim.timers.ride = Math.max(0, sim.timers.ride - dt)
+}
+
+/** How much flatter than round a Floater's top is. The mesh has the same number. */
+const floaterFlat = 0.78
+function stepFloaters(dt: number) {
+  const { craft, time } = sim
+  for (const f of sim.floaters) {
+    f.pos.z -= 9 * dt
+    f.pos.x += Math.sin(time * 0.02 + f.phase) * 3 * dt
+    f.pos.y = f.base + Math.sin(time * 0.09 + f.phase) * 55
+    for (const g of sim.giants) {
+      // Giants have the right of way.
+      const x = f.pos.x - g.pos.x, z = f.pos.z - g.pos.z, d = Math.hypot(x, z) || 1
+      if (d < f.r + 1650 * g.scale) { f.pos.x += (x / d) * 45 * dt; f.pos.z += (z / d) * 45 * dt }
+    }
+    tmp.copy(craft.pos).sub(f.pos)
+    const away = Math.hypot(tmp.x, tmp.z)
+    if (away > 23000 || spotDistance(f.pos.x, f.pos.z) < spotTuning.edge + 900) {
+      // Far behind now, so she turns up again somewhere ahead.
+      const a = attitude(craft.quat).heading + (r() - 0.5) * 2.6, d = 14000 + r() * 6000
+      f.pos.x = craft.pos.x + Math.sin(a) * d; f.pos.z = craft.pos.z - Math.cos(a) * d
+      continue
+    }
+    if (sim.dock || away > f.r * 1.2) continue
+    tmp.y /= floaterFlat
+    const l = tmp.length()
+    if (l > f.r + 7 || l < 1) continue
+    // Taut and springy: you bounce.
+    tmp.y /= floaterFlat
+    tmp.normalize()
+    craft.pos.addScaledVector(tmp, f.r + 7 - l)
+    const into = -craft.vel.dot(tmp)
+    if (into > 0) {
+      craft.vel.addScaledVector(tmp, into * 1.5)
+      if (into > 14) {
+        sim.shake = Math.max(sim.shake, Math.min(0.6, into / 200)); sim.rumble.low = Math.max(sim.rumble.low, Math.min(1, into / 120))
+        play('bump', undefined, Math.min(0.5, into / 250))
+      }
+      if (tmp.y > 0.6) discover('floater.bounce')
+    }
+  }
 }
 
 function stepDrifters(dt: number) {
@@ -366,10 +414,19 @@ function stepDeep(dt: number) {
   if (flash.next <= 0) {
     const deep = craft.pos.y < -3000
     flash.next = deep ? 1.6 + r() * 5 : 9 + r() * 16
-    const a = heading + (r() - 0.5) * 1.6, d = 1000 + r() * (deep ? 3200 : 9000)
-    flash.x = craft.pos.x + Math.sin(a) * d
-    flash.z = craft.pos.z - Math.cos(a) * d
-    flash.y = deep ? Math.min(-4200, craft.pos.y - 200 - r() * 1500) : -4200 - r() * 1500
+    const y0 = deep ? Math.min(-4200, craft.pos.y + 350 - r() * 900) : -4200 - r() * 1500
+    // Strike where it can be seen: of a few directions, take the one with the longest open view.
+    let far = -1
+    for (let k = 0; k < (deep ? 14 : 1); k++) {
+      const a = heading + (r() - 0.5) * 1.5, want = 1000 + r() * (deep ? 2600 : 9000)
+      let d = deep ? 300 : want
+      while (deep && d < want && canyonOpen(craft.pos.x + Math.sin(a) * d, craft.pos.y, craft.pos.z - Math.cos(a) * d)) d += 150
+      if (d <= far) continue
+      far = d
+      flash.x = craft.pos.x + Math.sin(a) * Math.max(250, d - 380)
+      flash.z = craft.pos.z - Math.cos(a) * Math.max(250, d - 380)
+    }
+    flash.y = y0
     flash.flicker = 0.75
     play('thunder', V(flash.x, flash.y, flash.z))
     if (craft.pos.y < -7300) { b.seen = 1; discover('below.seen') }
@@ -430,6 +487,7 @@ export function subjects(cam: PerspectiveCamera) {
     if (ndc.z < 1 && Math.abs(ndc.x) < slack && Math.abs(ndc.y) < slack) list.push({ id, name, share: Math.min(1.5, share) })
   }
   for (const g of sim.giants) if (g.awake) for (const z of [-900, 0, 700]) look(fromGiant(g, 0, 0, z), 1100 * g.scale, 'giant', 'Giant')
+  for (const f of sim.floaters) look(f.pos, f.r * 2, 'floater', 'Floater')
   for (const d of sim.drifters) look(d.pos, d.size * 2.4, 'drifter', 'Drifter')
   for (const h of sim.hunters) look(h.pos, 44, 'hunter', 'Hunter')
   for (const l of sim.lamps) look(l.pos, 1500 * l.scale, 'lamp', 'Lamp')
@@ -437,7 +495,7 @@ export function subjects(cam: PerspectiveCamera) {
 }
 export function photographed(cam: PerspectiveCamera) {
   const best = subjects(cam)
-  const good = best.filter((s) => s.share > (s.id === 'giant' ? 0.22 : 0.07))
+  const good = best.filter((s) => s.share > (s.id === 'giant' || s.id === 'floater' ? 0.22 : 0.07))
   for (const id of new Set(good.map((s) => s.id))) discover(`${id}.portrait`)
   if (good.some((s) => s.id === 'giant')) reach('photo')
   else if (best.length && !good.length) useGame.getState().toast({ title: `${best[0].name}, too far away`, text: 'Get closer so it fills more of the picture.' })
@@ -513,6 +571,7 @@ export function stepSim(frame: number) {
   sim.speed = craft.vel.length()
   if (flying && !sim.dock) stepTricks(dt)
   stepDrifters(dt)
+  stepFloaters(dt)
   stepHunters(dt)
   stepDeep(dt)
 
