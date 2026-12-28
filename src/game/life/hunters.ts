@@ -156,7 +156,12 @@ function aim(h: Hunter, i: number): [number, number] {
       return [h.pos.distanceTo(want) > 200 ? 130 : 14, 0.6]
     }
     case 'climb': want.set(herd.pos.x + h.slot.x * 2, herd.pos.y - 500 + h.slot.y * 3, herd.pos.z + 2600 + i * 90); return [175, 0.9]
-    case 'stalk': return ring(herd.pos, 2500 * Math.max(0.8, herd.scale) + 300, herd.pos.y - 350, 0.05, 165)
+    case 'stalk': {
+      // Round the herd together, in a loose line, looking for one on its own.
+      const a = Math.atan2(h.pos.z - herd.pos.z, h.pos.x - herd.pos.x) - 0.3, r = 2300 * Math.max(0.8, herd.scale) + 80 * i
+      want.set(herd.pos.x + Math.cos(a) * r, herd.pos.y + 480 + Math.sin(time * 0.2 + i) * 60, herd.pos.z + Math.sin(a) * r)
+      return [165, 0.9]
+    }
     case 'strike': {
       if (!prey) return ring(herd.pos, 2500, herd.pos.y, 0.05, 160)
       // Two drive it from behind, two stay wide, and two try to get between it and the Giant.
@@ -178,7 +183,7 @@ function aim(h: Hunter, i: number): [number, number] {
     case 'mourn': { const b = sim.giants[sim.giants.length - 1].pos; return ring(b, 1700, clamp(b.y + 300, -6000, -1700), 0.07, 170) }
     case 'trail':
       if (i === 0) want.set(60, 30, 330).applyQuaternion(craft.quat).add(craft.pos)
-      else want.set(h.slot.x * 5, 160 + 60 * i, 1500 + i * 60).applyQuaternion(craft.quat).add(craft.pos)
+      else want.set(h.slot.x * 5, 160 + 80 * i, 1500 + i * 60).applyQuaternion(craft.quat).add(craft.pos)
       return [sim.speed + 90, 1.2]
     case 'chase':
       want.set(h.slot.x * 0.25, h.slot.y * 0.4 + 6, 10 + (i > 2 ? 160 : 0)).applyQuaternion(craft.quat).add(craft.pos)
@@ -209,6 +214,8 @@ export function stepHunters(dt: number) {
       if (d < f.r * 2.3) { f.mob = Math.min(1, f.mob + dt); f.mobAt.lerp(h.pos, f.mob > 0.2 ? 1 - Math.exp(-dt * 3) : 1); if (f.mob > 0.6) h.vel.addScaledVector(tmp.normalize(), 70 * dt); if (d < f.r * 1.35) f.startled = 1 }
     }
     h.pos.addScaledVector(h.vel, dt)
+    // Embers stream off their wingtips when they mean it.
+    if ((hunt.mode === 'stalk' || hunt.mode === 'strike') && chance() < dt * 7) for (const s of [-54, 54]) spark('ember', tmp.set(s, 6, 14).applyQuaternion(h.quat).add(h.pos), 5, { life: 4.5, size: 5, kick: 4 })
     const d = h.pos.distanceTo(craft.pos), v = h.vel.length()
     if (hunt.mode === 'lead' && d < 420) behind = true
     if (hunt.mode === 'leave' && i === 4 && d < 700 && hunt.timer > 8 && h.pos.distanceTo(sim.hunters[5].pos) < 160) discover('hunter.help')

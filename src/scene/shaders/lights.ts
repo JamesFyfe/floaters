@@ -37,11 +37,11 @@ void main() {
   // The light spreads out from the middle, and runs head to tail along each.
   float on = smoothstep(aLook.x * .7, aLook.x * .7 + .3, uPower) * (.55 + .45 * sin(uTime * 3. - aLook.y * 6.283 + aLook.z * 6.));
   vec3 p = position + uMiddle;
-  float show = on > .01 ? put(p, 26., 2.6, .28) : 0.;
+  float show = on > .01 ? put(p, 34., 3.4, .45) : 0.;
   // Thick air, but these are bright.
   show *= exp(-distance(p, uEye) / 7500.);
   if (show <= .003) { gl_Position = vec4(2., 2., 2., 1.); return; }
-  vTint = vec3(.34, .66, 1.) * on * show * 1.9 * uFade;
+  vTint = vec3(.34, .66, 1.) * on * show * 3. * uFade;
 }
 `
 export const lightFragment = /* glsl */ `
