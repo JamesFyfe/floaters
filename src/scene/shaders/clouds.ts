@@ -37,7 +37,7 @@ float density(vec3 p, float lod, bool fine) {
     float rough = textureLod(uNoise, vec3(p.x, p.y * 2.2, p.z) / 4000. + .37, lod).r - .6;
     float edge = .625 + .075 * h * h + .12 * smoothstep(.75, 1., h);
     d = max(d, smoothstep(0., .055, plan + rough * .3 - edge) * .55);
-    d = max(d, smoothstep(-5200., -6900., p.y) * .10);
+    d = max(d, smoothstep(-5600., -7000., p.y) * .10);
   }
   if (p.y < -6200.) d = max(d, smoothstep(-6200., -8800., p.y) * .02);
   if (d > 0. && fine) {
@@ -110,12 +110,15 @@ void main() {
       vec3 light = uKeyColor * direct * powder * (ph + .05) * sunDepth(p.y) * 1.32;
       float up = clamp((p.y + 1500.) / 3800., 0., 1.);
       light += (uAmbient * mix(.24, .86, up) + uHorizon * .08) * open * mix(1., .72, d);
-      light += murk(p.y) * mix(.45, .9, smoothstep(-4200., -6500., p.y));
+      float deep = smoothstep(-3600., -5600., p.y);
+      // Down here the sun is gone, so shape comes from what little falls from straight above.
+      float roof = deep > 0. ? exp(-3.2 * density(p + vec3(0., 260., 0.), lod + .5, false)) : 1.;
+      light += murk(p.y) * mix(.45, .35 + 3.2 * roof * roof, deep);
       vec3 fl = uFlash.xyz - p;
       light += vec3(.75, .85, 1.25) * uFlash.w * exp(-length(fl) / 900.) * 7.;
       vec3 lit = col * light;
       float hz = hazeAmount(t, uCam.y, p.y);
-      hz = max(hz, smoothstep(-6100., -7300., p.y) * .94);
+      hz = max(hz, smoothstep(-6500., -7600., p.y) * .94);
       lit = mix(lit, hazeColor(dir, mix(uCam.y, p.y, .6)), hz);
       float a = 1. - exp(-d * ext * ds);
       S += T * a * lit;

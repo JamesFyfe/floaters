@@ -28,6 +28,8 @@ const scenes = {
   lamps: { run: `fly(7); sim.tod=.2; sim.craft.pos.set(0,-6300,0); sim.lamps.forEach((l,i)=>{l.pos.set((i-1)*500,-6300+i*80,-900-i*250); l.phase=1.2}); sim.flash.next=.3` },
   guide: { run: `fly(7); game.getState().set({screen:'guide',fitted:{hull:1},found:['giant.portrait','giant.song','giant.land','drifter.portrait']}); sim.dock={giant:sim.giants[0],t:1,from:sim.craft.pos.clone(),fromQuat:sim.craft.quat.clone()}; game.getState().set({})` },
   pause: { run: `fly(7); game.getState().set({screen:'pause'})` },
+  still: { wait: 14000, run: `fly(); sim.tod=.15; const at=sim.craft.pos.clone(); setInterval(()=>sim.craft.pos.copy(at),5)` },
+  storm2: { run: `fly(7); sim.tod=.2; game.getState().set({fitted:{hull:1}}); sim.craft.pos.set(5000,-5900,-9000)` },
   haze: { run: `fly(4); sim.tod=.06; sim.craft.pos.set(0,5200,0); sim.look.pitch=-.25` },
 }
 const names = process.argv.slice(2).filter((a) => !a.startsWith('-'))
