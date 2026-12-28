@@ -15,7 +15,7 @@ void main() {
   vec2 along = b.xy / max(-b.z, 1.) - a.xy / max(-a.z, 1.);
   vec2 out_ = normalize(vec2(-along.y, along.x) + 1e-6);
   // Never thinner than the eye can follow, however far off.
-  a.xy += out_ * aWay.x * max(aWay.y, -a.z * .0042 * (.3 + aWay.z)) * 3.4;
+  a.xy += out_ * aWay.x * max(aWay.y, -a.z * .0042 * (.25 + aWay.z)) * 11.;
   vSide = aWay.x; vBright = aWay.z;
   gl_Position = projectionMatrix * a;
 }
@@ -27,8 +27,8 @@ out vec4 outColor;
 uniform float uPower;
 void main() {
   float s = abs(vSide);
-  float core = smoothstep(.36, .14, s), halo = pow(max(0., 1. - s), 2.2);
-  outColor = vec4((vec3(1., .97, 1.12) * core * 26. + vec3(.42, .36, 1.15) * halo * 3.2) * uPower * vBright, 0.);
+  float core = smoothstep(.17, .06, s), halo = pow(max(0., 1. - s), 3.);
+  outColor = vec4((vec3(1., .97, 1.12) * core * 30. + vec3(.42, .36, 1.15) * halo * 6.) * uPower * vBright, 0.);
 }
 `
 

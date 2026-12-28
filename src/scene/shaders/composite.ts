@@ -138,6 +138,8 @@ void main() {
   }
   vec4 cl = cloudsAt(vUv, dist);
   col = col * cl.a + cl.rgb;
+  // Lightning, the one thing drawn as pure light, burns through cloud when you are down there with it.
+  if (raw >= 1. && sc.a < .002) col += sc.rgb * .09 * smoothstep(-2800., -4200., uCam.y) * (1. - cl.a);
   // Light spills round the clouds from the sun.
   if (uSunAt.z > 0.) {
     vec2 to = uSunAt.xy - vUv;
