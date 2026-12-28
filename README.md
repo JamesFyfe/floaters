@@ -47,4 +47,4 @@ Phones and tablets get an on-screen stick and buttons.
 | `src/audio/audio.ts` | All sound, made in the browser from oscillators and noise |
 | `scripts/shots.mjs` | Takes pictures of set scenes for checking changes |
 
-Add `#debug` to the address to get `sim` and `game` in the browser console.
+`sim` and `game` are in the browser console, for trying things while it runs.

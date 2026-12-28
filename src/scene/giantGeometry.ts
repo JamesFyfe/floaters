@@ -36,10 +36,13 @@ export function makeGiantGeometry(detail = 1) {
     }
   }
 
-  // Body: rings from nose to tail, with soft lobes down its length.
+  /** Soft swellings down her length. */
+  const lobeAt = (u: number, an: number) => 1 + 0.022 * Math.cos(an * 9) * Math.sin(u * Math.PI) + 0.016 * Math.sin(u * 44)
+
+  // Body: rings from nose to tail.
   grid(Math.round(150 * detail), Math.round(96 * detail), true, (u, v, o) => {
     const uu = 0.0006 + u * 0.9988, an = v * Math.PI * 2
-    const lobe = 1 + 0.022 * Math.cos(an * 9) * Math.sin(uu * Math.PI) + 0.016 * Math.sin(uu * 44)
+    const lobe = lobeAt(uu, an)
     const s = Math.sin(an), c = Math.cos(an)
     // A shallow brow in front of the eyes and a flat place on the back to land on.
     const pad = Math.exp(-(((uu - padU) / 0.05) ** 2)) * Math.max(0, s) ** 12
@@ -80,14 +83,15 @@ export function makeGiantGeometry(detail = 1) {
   }
 
   // Gardens on her back: fans, stalks and bulbs. These are what make her look as big as she is.
-  const garden = Math.round(1900 * detail)
+  const garden = Math.round(2200 * detail)
   for (let i = 0; i < garden; i++) {
     const u = 0.14 + 0.72 * r(), an = Math.PI * (0.5 + (r() - 0.5) * 0.72)
     if (Math.abs(u - padU) < 0.035 && Math.abs(an - Math.PI / 2) < 0.34) continue
     const patch = Math.sin(u * 61) * Math.sin(an * 13 + u * 20)
     if (patch < -0.1) continue
-    const x = Math.cos(an) * halfWidth(u), y = Math.sin(an) * backHeight(u) - 2, z = -giantHalf + u * giantLength
-    n.set(Math.cos(an) / halfWidth(u), Math.sin(an) / backHeight(u), 0).normalize()
+    const lobe = lobeAt(u, an)
+    const x = Math.cos(an) * halfWidth(u) * lobe, y = Math.sin(an) * backHeight(u) * lobe - 0.8, z = -giantHalf + u * giantLength
+    const out = new Vector3(Math.cos(an) / halfWidth(u), Math.sin(an) / backHeight(u), 0).normalize()
     const tall = 5 + 26 * r() ** 3, ph = r() * 6.28, lean = (r() - 0.5) * 0.5, bulb = r() < 0.4
     const wide = tall * (bulb ? 0.1 : 0.2)
     const turn = r() * 3.14
@@ -97,7 +101,7 @@ export function makeGiantGeometry(detail = 1) {
       const up = s * tall
       // Fans are thin blades with a frilled edge, each turned its own way.
       const a = Math.cos(t) * w * (bulb ? 1 : 1 + 0.18 * Math.sin(s * 9 + ph)), b = Math.sin(t) * w * (bulb ? 1 : 0.14)
-      o.set(x + n.x * up + a * Math.cos(turn) - b * Math.sin(turn), y + n.y * up + lean * s * tall * 0.4 + (bulb ? 0 : -((a / wide) ** 2) * tall * 0.16 * s), z + a * Math.sin(turn) + b * Math.cos(turn) + lean * up)
+      o.set(x + out.x * up + a * Math.cos(turn) - b * Math.sin(turn), y + out.y * up + lean * s * tall * 0.4 + (bulb ? 0 : -((a / wide) ** 2) * tall * 0.16 * s), z + a * Math.sin(turn) + b * Math.cos(turn) + lean * up)
     }, (s) => [3, s, ph, bulb ? 1 : 0])
   }
 

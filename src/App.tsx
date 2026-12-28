@@ -24,6 +24,9 @@ class Boundary extends Component<{ children: ReactNode }, { error?: Error }> {
   }
 }
 
+// For poking at the game from the browser console.
+Object.assign(window, { sim, game: useGame })
+
 export function App() {
   const [ready, setReady] = useState(false)
   const screen = useGame((s) => s.screen)
@@ -38,7 +41,6 @@ export function App() {
     document.addEventListener('visibilitychange', hide)
     return () => document.removeEventListener('visibilitychange', hide)
   }, [])
-  if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { sim, game: useGame })
   return (
     <Boundary>
       {ready && (
