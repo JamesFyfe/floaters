@@ -56,12 +56,14 @@ vec3 sky(vec3 d, float y) {
   if (e > .015) {
     vec2 q = (uCam.xz + d.xz / (e + .07) * 9000.) / 64000.;
     float w0 = texture(uNoise, vec3(q * 1.6, .11)).r;
-    q += vec2(w0 - .5, sin(q.x * 7. + w0 * 5.) * .10);
+    q += vec2(w0 - .5, (w0 - .5) * .35) * .10;
+    q = mat2(.985, .17, -.17, .985) * q;
     float w1 = texture(uNoise, vec3(q * vec2(1.5, 3.2), .30 + uTime * .0006)).r;
-    float w2 = texture(uNoise, vec3(q * vec2(5., 21.) + w1 * .9, .62)).r;
-    float wisp = smoothstep(.54, 1.0, w1 * .66 + w2 * .30 + (w0 - .5) * .55) * smoothstep(.015, .16, e) * (1. - .55 * smoothstep(.5, 1., e));
+    float w2 = texture(uNoise, vec3(q * vec2(4., 26.) + w1 * .12, .62)).r;
+    float w3 = texture(uNoise, vec3(q * vec2(9., 74.) + w1 * .22 + w0 * .2, .17)).r;
+    float wisp = smoothstep(.40, .92, w1 * .8 + (w0 - .5) * .9) * smoothstep(.25, .85, w2 * .62 + w3 * .42) * smoothstep(.015, .16, e) * (1. - .55 * smoothstep(.5, 1., e));
     vec3 lit = uHorizon * .85 + uKeyColor * (.045 + .16 * pow(mu, 5.));
-    c = mix(c, lit, wisp * .62);
+    c = mix(c, lit, wisp * .7);
   }
   // Night
   float night = 1. - uDay;
@@ -75,7 +77,7 @@ vec3 sky(vec3 d, float y) {
   float az = atan(d.x, -d.z);
   float wave = az * 5. + sin(az * 9. - uTime * .04) * .7 + sin(az * 23. + uTime * .06) * .25;
   float fold = pow(sin(wave + uTime * .03) * .5 + .5, 2.) * (.55 + .45 * sin(az * 90. + sin(az * 31. + uTime * .2) * 3.));
-  c += mix(vec3(.10, .55, .50), vec3(.32, .22, .85), smoothstep(.05, .4, e)) * a * fold * night * .34;
+  c += mix(vec3(.10, .55, .50), vec3(.32, .22, .85), smoothstep(.05, .4, e)) * a * fold * night * .5;
   for (int i = 0; i < 4; i++) {
     vec3 m = uMoons[i].xyz; float r = uMoons[i].w;
     float k = dot(d, m);
@@ -106,7 +108,7 @@ vec4 cloudsAt(vec2 uv, float dist) {
   for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) {
     vec2 o = vec2(x, y), q = b + o * uCloudTexel;
     float bi = mix(1. - f.x, f.x, o.x) * mix(1. - f.y, f.y, o.y);
-    float s = texture(uCloudDepth, q).g * 1000.;
+    float d = texture(uSceneDepth, q).r, s = d >= 1. ? 1e6 : rayLength(d, q);
     float k = bi / (1e-3 + abs(s - dist) / max(dist, 1.) * 6.) + 1e-5;
     sum += texture(uClouds, q) * k; w += k;
   }

@@ -37,6 +37,9 @@ const scenes = {
   plane: { run: `fly(9); sim.tod=.1; setInterval(()=>{sim.look.yaw=.75; sim.look.pitch=-.3},5)` },
   roll2: { run: `fly(9); sim.tod=.12; game.getState().set({assist:false}); window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyD'}))` },
   loop: { run: `fly(9); sim.tod=.12; game.getState().set({assist:false}); window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyS'}))` },
+  face: { run: `fly(9); wake(); sim.tod=.12; const g=sim.giants[0]; g.mood=1; setInterval(()=>{ sim.craft.pos.copy(g.pos); sim.craft.pos.x+=520; sim.craft.pos.y+=60; sim.craft.pos.z-=1750; sim.craft.quat.set(0,.94,0,.34).normalize(); sim.nose=true },5)` },
+  side: { run: `fly(9); wake(); sim.tod=.12; const g=sim.giants[0]; g.mood=1; setInterval(()=>{ sim.craft.pos.copy(g.pos); sim.craft.pos.x+=2600; sim.craft.pos.y+=250; sim.craft.pos.z-=300; sim.craft.quat.set(0,.707,0,.707); sim.nose=true },5)` },
+  puff: { run: `fly(9); sim.tod=.1; const p=sim.craft.pos.clone().set(5200,900,-2500); setInterval(()=>sim.craft.pos.copy(p),5)` },
   haze: { run: `fly(4); sim.tod=.06; sim.craft.pos.set(0,5200,0); sim.look.pitch=-.25` },
 }
 if (process.env.WAIT) for (const s of Object.values(scenes)) s.wait = Number(process.env.WAIT)

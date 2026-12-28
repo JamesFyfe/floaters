@@ -4,6 +4,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, InstancedBufferAttr
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { sim } from '../game/sim.ts'
 import { air, craftUniform, linear, noiseTexture } from './air.ts'
+import { Company } from './Company.tsx'
 import { makeGiantGeometry } from './giantGeometry.ts'
 import { drifterFragment, drifterVertex, giantFragment, giantVertex, hunterFragment, hunterVertex } from './shaders/life.ts'
 
@@ -19,6 +20,13 @@ function giantMaterial(tint: string, dark = 0, shape = 0) {
   })
 }
 
+/** 1 with the eye open. A slow blink every nine seconds or so, and sometimes two. */
+const blink = (t: number) => {
+  const n = Math.floor(t / 9), at = (t % 9) - 2 - (n * 2.7) % 4
+  const shut = (x: number) => Math.exp(-((x / 0.16) ** 4))
+  return 1 - Math.max(shut(at), n % 3 === 0 ? shut(at - 0.7) : 0)
+}
+
 function Giants() {
   const geometry = useMemo(() => makeGiantGeometry(1), [])
   const materials = useMemo(() => sim.giants.map((_, i) => giantMaterial(['#5fe8d2', '#7ad0ff', '#66e6b4', '#a8c4ff'][i % 4])), [])
@@ -31,7 +39,7 @@ function Giants() {
       m.position.copy(g.pos); m.quaternion.copy(g.quat); m.scale.setScalar(g.scale)
       const u = materials[i].uniforms
       u.uClock.value = sim.time + g.phase
-      u.uGlow.value = g.glow; u.uEye.value = g.eye; u.uSang.value = g.sang; u.uCalm.value = g.awake && g.roll === 0 ? g.mood : 0
+      u.uGlow.value = g.glow; u.uEye.value = g.eye * blink(sim.time + g.phase * 5.3); u.uSang.value = g.sang; u.uCalm.value = g.awake && g.roll === 0 ? g.mood : 0
       const asleep = Math.min(1, g.roll / 2.2)
       u.uFurl.value = asleep * asleep * (3 - 2 * asleep)
       u.uPale.value = g.roll > 0 ? 0.85 * u.uFurl.value : 0
@@ -142,5 +150,5 @@ function Hunters() {
 }
 
 export function Creatures() {
-  return <><Giants /><Drifters /><Hunters /><Deep /></>
+  return <><Giants /><Company /><Drifters /><Hunters /><Deep /></>
 }

@@ -15,7 +15,7 @@ float skyDepth(float y) { return exp(min(y + 500., 0.) / 2100.); }
 
 // What the air itself looks like at a height: cream, then rust, then storm grey, then almost nothing.
 vec3 murk(float y) {
-  vec3 rust = vec3(.36, .165, .08), storm = vec3(.075, .10, .135), dark = vec3(.030, .014, .010);
+  vec3 rust = vec3(.36, .165, .08), storm = vec3(.060, .098, .150), dark = vec3(.030, .014, .010);
   vec3 c = mix(storm, rust, smoothstep(-5600., -3300., y));
   c = mix(dark, c, smoothstep(-9300., -7000., y));
   float lit = dot(uAmbient, vec3(.45)) + dot(uKeyColor, vec3(.06));

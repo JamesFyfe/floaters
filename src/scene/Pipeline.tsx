@@ -16,6 +16,12 @@ import { fullscreenVertex } from './shaders/common.ts'
 /** Things on this layer are drawn after the clouds: the aircraft and what is right beside it. */
 export const nearLayer = 1
 
+/** Points spread evenly over 0 to 1, whatever the count. */
+const halton = (i: number, base: number) => {
+  let f = 1, r = 0
+  while (i > 0) { f /= base; r += f * (i % base); i = Math.floor(i / base) }
+  return r
+}
 const pass = (fragmentShader: string, uniforms: ShaderMaterial['uniforms']) =>
   new ShaderMaterial({ glslVersion: GLSL3, vertexShader: fullscreenVertex, fragmentShader, uniforms, depthTest: false, depthWrite: false })
 
@@ -27,12 +33,13 @@ function build() {
   march.textures[1].minFilter = march.textures[1].magFilter = NearestFilter
   const history = [0, 1].map(() => new WebGLRenderTarget(4, 4, { ...half, minFilter: LinearFilter, magFilter: LinearFilter }))
   const bloom = [0, 1].map(() => new WebGLRenderTarget(4, 4, half))
+  const shift = { value: new Vector2() }
   const cloud = pass(cloudFragment, {
     ...air, ...ray, uNoise: { value: noiseTexture() }, uWeather: { value: weatherTexture() },
-    uSceneDepth: { value: scene.depthTexture }, uJitter: { value: 0 }, uSteps: { value: 64 },
+    uSceneDepth: { value: scene.depthTexture }, uJitter: { value: 0 }, uSteps: { value: 64 }, uGrow: { value: 0.03 }, uShift: shift,
   })
   const temporal = pass(temporalFragment, {
-    ...ray, uNow: { value: march.textures[0] }, uNowDepth: { value: march.textures[1] }, uHistory: { value: null },
+    ...ray, uNow: { value: march.textures[0] }, uNowDepth: { value: march.textures[1] }, uHistory: { value: null }, uSceneDepth: { value: scene.depthTexture }, uShift: shift,
     uPrevViewProj: { value: new Matrix4() }, uTexel: { value: new Vector2() }, uKeep: { value: 0.9 },
   })
   const composite = pass(compositeFragment, {
@@ -87,7 +94,7 @@ export function Pipeline() {
       p.bloom.forEach((t) => t.setSize(Math.ceil(w / 5), Math.ceil(h / 5)))
     }
     // The gathered clouds keep one size while sharpness adapts, so a change never throws them away.
-    const hw = Math.max(4, Math.round(size.width * gl.getPixelRatio() * q.cloudScale)), hh = Math.max(4, Math.round(size.height * gl.getPixelRatio() * q.cloudScale))
+    const hw = Math.max(4, Math.round(size.width * gl.getPixelRatio() * q.cloudSharp)), hh = Math.max(4, Math.round(size.height * gl.getPixelRatio() * q.cloudSharp))
     const restart = hw !== p.hw || hh !== p.hh
     if (restart) { p.hw = hw; p.hh = hh; p.history.forEach((t) => t.setSize(hw, hh)) }
     p.frame++
@@ -116,6 +123,8 @@ export function Pipeline() {
     // Clouds
     p.cloud.uniforms.uJitter.value = (p.frame * 0.61803398875) % 1
     p.cloud.uniforms.uSteps.value = q.steps
+    p.cloud.uniforms.uGrow.value = q.grow
+    p.cloud.uniforms.uShift.value.set((halton(p.frame % 32 + 1, 2) - 0.5) / p.cw, (halton(p.frame % 32 + 1, 3) - 0.5) / p.ch)
     p.draw(gl, p.cloud, p.march)
     const now = p.history[p.flip], old = p.history[1 - p.flip]
     p.flip = 1 - p.flip
@@ -123,7 +132,7 @@ export function Pipeline() {
     t.uHistory.value = old.texture
     t.uTexel.value.set(1 / p.cw, 1 / p.ch)
     v3.copy(pos).sub(p.prevPos)
-    t.uKeep.value = restart || v3.length() > 400 ? 0 : 0.9
+    t.uKeep.value = restart || v3.length() > 400 ? 0 : 0.93
     t.uPrevViewProj.value.copy(p.prevView).multiply(m4.makeTranslation(v3.x, v3.y, v3.z))
     p.draw(gl, p.temporal, now)
     m4.extractRotation(cam.matrixWorld).invert()

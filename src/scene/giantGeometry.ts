@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three'
-import { backHeight, bellyDepth, giantHalf, giantLength, halfWidth, padU } from '../game/giantShape.ts'
+import { backHeight, bellyDepth, eyeU, giantHalf, giantLength, halfWidth, padU } from '../game/giantShape.ts'
 import { rng } from '../game/noise.ts'
 
 /**
@@ -46,8 +46,14 @@ export function makeGiantGeometry(detail = 1) {
     const s = Math.sin(an), c = Math.cos(an)
     // A shallow brow in front of the eyes and a flat place on the back to land on.
     const pad = Math.exp(-(((uu - padU) / 0.05) ** 2)) * Math.max(0, s) ** 12
+    // A heavy brow over each eye and a full lower jaw give her a face.
+    const side = Math.atan2(s, Math.abs(c))
+    const brow = 0.075 * Math.exp(-(((uu - 0.072) / 0.03) ** 2) - ((side - 0.42) / 0.16) ** 2)
+    const socket = -0.035 * Math.exp(-(((uu - eyeU) / 0.022) ** 2) - ((side - 0.12) / 0.14) ** 2)
+    const jaw = 0.06 * Math.exp(-(((uu - 0.08) / 0.055) ** 2) - ((side + 0.62) / 0.26) ** 2)
+    const face = 1 + brow + socket + jaw
     const h = s > 0 ? backHeight(uu) : bellyDepth(uu)
-    o.set(c * halfWidth(uu) * lobe, s * h * (pad > 0.2 ? 1 : lobe), -giantHalf + uu * giantLength)
+    o.set(c * halfWidth(uu) * lobe * face, s * h * (pad > 0.2 ? 1 : lobe) * face, -giantHalf + uu * giantLength)
   }, () => [0, 0, 0, 0], true)
 
   // Fins: closed, thin, swept back.
@@ -80,6 +86,26 @@ export function makeGiantGeometry(detail = 1) {
       const bead = 1 + 0.5 * Math.max(0, Math.sin(s * 60 + ph)) ** 6
       o.set(x + Math.cos(t) * w * bead, y - s * len, z + s * s * len * 0.5 + Math.sin(t) * w * bead)
     }, (s) => [2, s * (len / 1000), ph, 0], true)
+  }
+
+  // A ruff of feathered fronds behind the head, and feelers under the chin.
+  for (const side of [1, -1]) for (let i = 0; i < 5; i++) {
+    const u = 0.185 + i * 0.013, an = 0.62 - i * 0.27, len = 430 - Math.abs(i - 1.5) * 55, ph = i * 0.9 + (side > 0 ? 0 : 0.5)
+    const x = Math.cos(an) * halfWidth(u) * 0.96, y = Math.sin(an) * (an > 0 ? backHeight(u) : bellyDepth(u)) * 0.96, z = -giantHalf + u * giantLength
+    grid(Math.round(40 * detail), 8, true, (s, v, o) => {
+      const t = v * Math.PI * 2, w = 40 * Math.sin(Math.min(1, s * 0.94 + 0.05) * Math.PI) ** 0.6 + 1.5
+      const out = s * len * (1 - 0.32 * s), back = s * s * len * 0.8
+      const across = Math.cos(t) * w, thick = Math.sin(t) * (4.5 * (1 - s) + 0.8)
+      o.set(side * (x + Math.cos(an) * out + across * Math.sin(an) * 0.5), y + Math.sin(an) * out + 40 * s * s + across * 0.75 * Math.cos(an) + thick, z + back + across * 0.45)
+    }, (s, v) => [2, s * 0.45, ph, 1 + Math.abs(Math.cos(v * Math.PI * 2))], side > 0)
+  }
+  for (let i = 0; i < 8; i++) {
+    const u = 0.035 + 0.02 * (i % 4), an = Math.PI * (1.3 + 0.4 * (i / 7)), len = 150 + 120 * r(), ph = i * 1.3
+    const x = Math.cos(an) * halfWidth(u) * 0.97, y = Math.sin(an) * bellyDepth(u) * 0.97, z = -giantHalf + u * giantLength
+    grid(18, 5, true, (s, v, o) => {
+      const t = v * Math.PI * 2, w = 7 * (1 - s) ** 0.8 + 0.7
+      o.set(x + Math.cos(t) * w, y - s * len, z + s * s * len * 0.6 + Math.sin(t) * w)
+    }, (s) => [2, s * (len / 600), ph, 0], true)
   }
 
   // Gardens on her back: fans, stalks and bulbs. These are what make her look as big as she is.

@@ -17,7 +17,7 @@ export const bellyDepth = (u: number) => 370 * girth(u)
 /** How far her swimming lifts the body at z. Mirrored in the vertex shader. */
 export function swim(z: number, time: number) {
   const u = (z + giantHalf) / giantLength
-  return Math.sin(time * 0.42 - z * 0.0021) * 24 * (0.25 + 2.4 * u * u)
+  return Math.sin(time * 0.42 - z * 0.0021) * 40 * (0.25 + 2.4 * u * u)
 }
 
 /** Rough distance from a point to her skin, negative inside, with the way out. */

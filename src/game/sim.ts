@@ -151,8 +151,9 @@ function stepGiants(dt: number) {
     }
     g.yaw += Math.atan2(Math.sin(aim - g.yaw), Math.cos(aim - g.yaw)) * Math.min(1, dt * (g.orbit ? 0.16 : 0.035))
     const alarm = Math.max(0, 0.32 - g.mood) * 3
-    const sink = g.base + Math.sin(t * 0.05) * 90 - alarm * 420
-    e.set(Math.sin(t * 0.05 + 1.5) * 0.03, g.yaw, g.roll + Math.sin(t * 0.09) * 0.035, 'YXZ')
+    const sink = g.base + Math.sin(t * 0.07) * 130 - alarm * 420
+    // Nose up as she climbs and down as she sinks, and a slow lean from side to side.
+    e.set(Math.cos(t * 0.07 - 0.5) * 0.075 * (g.awake ? 1 : 0.3), g.yaw, g.roll + Math.sin(t * 0.11) * 0.075, 'YXZ')
     g.quat.setFromEuler(e)
     g.vel.set(-Math.sin(g.yaw), 0, -Math.cos(g.yaw)).multiplyScalar(herdTuning.speed * (g.awake ? 1 + alarm * 0.6 : 0.15))
     g.vel.y = (sink - g.pos.y) * 0.12
