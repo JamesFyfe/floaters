@@ -55,7 +55,7 @@ export function Aircraft() {
     const tail = flat([[0, 0], [1.9, 0.75], [1.95, 1.25], [0, 1.15]])
     const nozzle = new LatheGeometry([[0.34, 0], [0.42, 0.25], [0.36, 0.7]].map(([x, y]) => new Vector2(x, y)), 20)
     nozzle.rotateX(Math.PI / 2)
-    const jet = new LatheGeometry([[0.3, 0], [0.26, 0.6], [0.14, 2], [0, 4]].map(([x, y]) => new Vector2(x, y)), 14)
+    const jet = new LatheGeometry([[0, 0], [0.26, 0.02], [0.24, 0.6], [0.14, 2], [0, 4]].map(([x, y]) => new Vector2(x, y)), 14)
     jet.rotateX(Math.PI / 2)
     return { body, glass, fin, tail, nozzle, jet, wingR: wing(1), wingL: wing(-1), stripe: flat([[4.6, 0.02], [5.5, 0.38], [5.7, 1.05], [4.75, 0.98]]) }
   }, [])
@@ -65,6 +65,9 @@ export function Aircraft() {
     dark: new MeshStandardMaterial({ color: '#2c2b2e', roughness: 0.5, metalness: 0.5, side: DoubleSide }),
     glass: new MeshStandardMaterial({ color: '#20323f', roughness: 0.08, metalness: 0.7 }),
     jet: new MeshBasicMaterial({ color: '#ffb46b', transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false }),
+    core: new MeshBasicMaterial({ color: '#241812' }),
+    port: new MeshBasicMaterial({ color: '#ff4a38' }),
+    starboard: new MeshBasicMaterial({ color: '#4dffa0' }),
     trail: new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide }),
   }), [])
   const trails = useMemo(() => [makeTrail(), makeTrail()], [])
@@ -89,10 +92,11 @@ export function Aircraft() {
       const t = craft.thrust
       flame.current.scale.set(0.6 + t * 0.7, 0.6 + t * 0.7, 0.15 + t * 1.6 + Math.random() * 0.12)
       mats.jet.opacity = 0.15 + t * 0.8
+      mats.core.color.setRGB(0.1 + t * 1.6 + craft.heat * 0.9, 0.05 + t * 0.9 + craft.heat * 0.2, 0.03 + t * 0.5)
       mats.jet.color.set(craft.overheated ? '#ff3a14' : '#ffb46b')
     }
     // Light matched to the sky at this height.
-    const depth = Math.exp(Math.min(0, craft.pos.y + 300) / 2600)
+    const depth = Math.exp(Math.min(0, craft.pos.y + 500) / 1500)
     if (sun.current) {
       const k = air.uKeyColor.value
       sun.current.position.copy(craft.pos).addScaledVector(air.uKey.value, 50)
@@ -100,7 +104,7 @@ export function Aircraft() {
       sun.current.color.setRGB(k.x, k.y, k.z); sun.current.intensity = 0.55 * depth
     }
     if (sky.current) {
-      const a = air.uAmbient.value, h = air.uHorizon.value, lit = Math.exp(Math.min(0, craft.pos.y + 300) / 3600)
+      const a = air.uAmbient.value, h = air.uHorizon.value, lit = Math.exp(Math.min(0, craft.pos.y + 500) / 2100)
       sky.current.color.setRGB(a.x, a.y, a.z)
       sky.current.groundColor.copy(c.setRGB(h.x * 0.7, h.y * 0.55, h.z * 0.42))
       sky.current.intensity = 1.5 * lit + 0.12
@@ -148,16 +152,19 @@ export function Aircraft() {
         <mesh geometry={parts.glass} material={mats.glass} position={[0, 0.52, -1.7]} scale={[0.92, 0.8, 1]} />
         <mesh geometry={parts.nozzle} material={mats.dark} position={[0, 0, 3.5]} />
         <mesh ref={flame} geometry={parts.jet} material={mats.jet} position={[0, 0, 4]} />
+        <mesh position={[0, 0, 3.66]}><circleGeometry args={[0.31, 20]} /><primitive object={mats.core} attach="material" /></mesh>
         <mesh geometry={parts.fin} material={mats.red} position={[0, 0.45, 1.9]} rotation={[0, -Math.PI / 2, 0]} />
         <mesh geometry={parts.tail} material={mats.white} position={[0.35, 0.1, 2.3]} rotation={[Math.PI / 2, 0, 0]} />
         <mesh geometry={parts.tail} material={mats.white} position={[-0.35, 0.1, 2.3]} rotation={[Math.PI / 2, 0, 0]} scale={[-1, 1, 1]} />
         <group ref={right} position={[0.5, 0.08, -0.3]}>
           <mesh geometry={parts.wingR} material={mats.white} />
           <mesh geometry={parts.stripe} material={mats.red} position={[0, 0.33, 0]} rotation={[Math.PI / 2, -0.09, 0]} />
+          <mesh material={mats.starboard} position={[7.5, 0.72, 1.4]}><sphereGeometry args={[0.09, 8, 8]} /></mesh>
         </group>
         <group ref={left} position={[-0.5, 0.08, -0.3]}>
           <mesh geometry={parts.wingL} material={mats.white} />
           <mesh geometry={parts.stripe} material={mats.red} position={[0, 0.33, 0]} rotation={[Math.PI / 2, 0.09, 0]} scale={[-1, 1, 1]} />
+          <mesh material={mats.port} position={[-7.5, 0.72, 1.4]}><sphereGeometry args={[0.09, 8, 8]} /></mesh>
         </group>
       </group>
     </>

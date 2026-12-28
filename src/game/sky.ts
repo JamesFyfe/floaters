@@ -127,9 +127,9 @@ export function lightAt(tod: number) {
     sun, moon, day, low, elevation: el,
     key: key as [number, number, number],
     keyColor: sunCol.map((v, i) => v + (sunUp > 0.001 ? 0 : moonCol[i])) as [number, number, number],
-    zenith: mix3([0.008, 0.013, 0.035], mix3([0.13, 0.3, 0.62], [0.12, 0.17, 0.42], low), day),
-    horizon: mix3([0.022, 0.026, 0.05], mix3([0.92, 0.82, 0.66], [1.0, 0.5, 0.26], low), day),
-    ambient: mix3([0.03, 0.04, 0.075], mix3([0.62, 0.66, 0.74], [0.42, 0.34, 0.42], low), day),
+    zenith: mix3([0.008, 0.013, 0.035], mix3([0.075, 0.2, 0.47], [0.09, 0.12, 0.33], low), day),
+    horizon: mix3([0.022, 0.026, 0.05], mix3([0.7, 0.55, 0.4], [0.86, 0.39, 0.19], low), day),
+    ambient: mix3([0.03, 0.04, 0.075], mix3([0.44, 0.46, 0.52], [0.33, 0.25, 0.32], low), day),
   }
 }
 function norm(v: number[]): [number, number, number] {

@@ -4,7 +4,7 @@ import { eyeRadius, eyeSpot, padZ } from '../../game/giantShape.ts'
 export const giantVertex = /* glsl */ `
 in vec4 aKind;
 out vec3 vLocal; out vec3 vWorld; out vec3 vN; out vec3 vObjN; out vec4 vKind;
-uniform float uClock; uniform float uAlarm;
+uniform float uClock; uniform float uAlarm; uniform float uFurl;
 void main() {
   vec3 p = position;
   vec3 n = normal;
@@ -18,7 +18,10 @@ void main() {
     n = normalize(n + vec3(-aKind.w * cos(beat) * s * .35, 0., 0.));
     swim = sin(uClock * .42 - (-1500. + aKind.z * 3000.) * .0021) * 24. * (.25 + 2.4 * aKind.z * aKind.z);
   } else if (aKind.x > 1.5 && aKind.x < 2.5) {
-    float s = aKind.y;
+    float s = aKind.y * (1. - uFurl);
+    // Asleep, they lie drawn up against the belly.
+    float up = uFurl * step(.001, aKind.y);
+    p.y = mix(p.y, max(p.y, -340. * (1. - u * .6)), up);
     p.x += sin(uClock * .31 + aKind.z - s * 3.4) * s * 120.;
     p.z += cos(uClock * .27 + aKind.z * 2. - s * 2.8) * s * 95.;
   } else if (aKind.x > 2.5) {
@@ -72,7 +75,7 @@ void main() {
   vec3 grad = sign(det) * (dFdx(hh) * r1 + dFdy(hh) * r2) * uScale;
   N = normalize(abs(det) * N - grad * (garden || tendril ? 0. : 34.));
 
-  vec3 back = vec3(.86, .74, .60), flank = vec3(.70, .43, .27), under = vec3(.93, .82, .69), dark = vec3(.30, .17, .13);
+  vec3 back = vec3(.50, .30, .20), flank = vec3(.46, .17, .09), under = vec3(.84, .70, .55), dark = vec3(.13, .06, .06);
   vec3 col = mix(flank, back, smoothstep(.1, .85, vObjN.y));
   col = mix(col, under, belly * .85);
   float mottle = texture(uNoise, L / vec3(560., 420., 1500.)).r;
@@ -80,7 +83,7 @@ void main() {
   float bands = sin(L.z * .013 + mottle * 6.) * .5 + .5;
   col = mix(col, col * vec3(.80, .66, .58), bands * .35 * (1. - belly));
   col *= .62 + .55 * h;
-  if (fin) { col = mix(col, vec3(.80, .45, .30), .45 + .3 * vKind.y); col = mix(col, dark, veins * .35); }
+  if (fin) { col = mix(col, vec3(.62, .22, .11), .45 + .4 * vKind.y); col = mix(col, dark, veins * .35); }
   if (tendril) col = mix(vec3(.80, .55, .42), vec3(.95, .78, .62), vKind.y);
   if (garden) col = mix(vec3(.22, .24, .19), vKind.w > .5 ? vec3(.62, .30, .30) : vec3(.36, .50, .38), vKind.y);
   // Dark cousins in the deep share the shape and nothing else.
@@ -96,10 +99,10 @@ void main() {
   float along = dot(toCraft, uKey);
   float miss = length(toCraft - uKey * along);
   float shadow = along > 0. ? 1. - .75 * smoothstep(9. + along * .012, 3., miss) * smoothstep(900., 200., along) : 1.;
-  vec3 light = uKeyColor * wrap * shade * shadow * sunD * .30;
-  light += uKeyColor * vec3(1., .52, .32) * thru * sunD * .26;
+  vec3 light = uKeyColor * wrap * shade * shadow * sunD * .185;
+  light += uKeyColor * vec3(1., .46, .24) * thru * sunD * .20;
   float ao = garden ? .45 + .55 * vKind.y : .55 + .6 * h;
-  light += (uAmbient * (.62 + .38 * N.y) + uHorizon * vec3(1., .85, .7) * .16 * (1. - N.y)) * skyD * ao;
+  light += (uAmbient * (.46 + .34 * N.y) + uHorizon * vec3(1., .8, .62) * .12 * (1. - N.y)) * skyD * ao;
   light += murk(vWorld.y) * 1.2;
   vec3 fl = uFlash.xyz - (vWorld - cameraPosition) ;
   vec3 c = col * light;
@@ -193,7 +196,7 @@ void main() {
   vec3 V = normalize(cameraPosition - vWorld), N = normalize(vN);
   if (dot(N, V) < 0.) N = -N;
   float gore = pow(abs(sin(atan(vL.z, vL.x) * 7.)), 6.);
-  vec3 col = mix(vec3(.96, .74, .58), vec3(.86, .40, .33), smoothstep(.1, 1., vL.y) * .7 + gore * .25);
+  vec3 col = mix(vec3(.86, .52, .36), vec3(.66, .20, .16), smoothstep(.1, 1., vL.y) * .7 + gore * .25);
   col = mix(col, vec3(.70, .62, .86), fract(vLife.x * 3.7) * .5);
   float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y), nl = dot(N, uKey);
   float back = pow(clamp(dot(-V, uKey), 0., 1.), 2.5);

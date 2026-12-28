@@ -51,7 +51,7 @@ void main() {
   vA = smoothstep(7000., 2500., d) * smoothstep(6., 40., d) * smoothstep(0., 700., y) * smoothstep(span, span - 700., y) * c.z;
   vHue = fract(aSeed.w * 37.);
   gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * p, 1.);
-  gl_PointSize = clamp((3.5 + 5. * fract(aSeed.w * 13.)) * 620. / d, 1.6, 26.) * uPx;
+  gl_PointSize = clamp((6. + 9. * fract(aSeed.w * 13.)) * 700. / d, 2.6, 34.) * uPx;
 }
 `
 const columnFragment = /* glsl */ `
@@ -61,7 +61,7 @@ uniform float uDay;
 void main() {
   float d = length(gl_PointCoord - .5) * 2.;
   float core = smoothstep(.55, .1, d), halo = smoothstep(1., 0., d);
-  vec3 c = mix(vec3(.16, .86, .74), vec3(.52, 1., .62), vHue);
+  vec3 c = mix(vec3(.05, .72, .62), vec3(.34, .92, .46), vHue);
   c = mix(c, vec3(1.), core * .65);
   outColor = vec4(c, vA * (core * .9 + halo * mix(.5, .38, uDay)));
 }
@@ -85,7 +85,7 @@ export function Motes() {
       glslVersion: GLSL3, vertexShader: looseVertex, fragmentShader: looseFragment, transparent: true, depthWrite: false,
       uniforms: { uTime: air.uTime, uDay: air.uDay, uBoxCam: { value: new Vector3() }, uRush: { value: new Vector3() }, uBright: { value: 1 } },
     })
-    const n = count * 2
+    const n = count * 3
     const cs = Float32Array.from({ length: n * 4 }, r)
     const cols = new BufferGeometry()
     cols.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3))

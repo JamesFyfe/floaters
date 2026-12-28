@@ -53,9 +53,10 @@ float phase(float mu) {
   return mix(b, a, .42) * .25;
 }
 
-vec3 tint(float y, float n) {
+vec3 tint(float y, float n, float tall) {
   vec3 cream = vec3(1., .955, .875), honey = vec3(.98, .77, .52), rust = vec3(.74, .37, .18), slate = vec3(.34, .40, .47);
-  vec3 c = mix(honey, cream, smoothstep(-900., 900., y + n * 500.));
+  vec3 c = mix(honey, cream, smoothstep(-1000., 800., y + n * 500.) * smoothstep(.02, .55, tall + .12));
+  c = mix(vec3(.90, .52, .30), c, smoothstep(-1300., 100., y + tall * 900.));
   c = mix(rust, c, smoothstep(-3000., -1100., y));
   return mix(slate, c, smoothstep(-6600., -4700., y));
 }
@@ -101,11 +102,11 @@ void main() {
       float ext = .0085;
       float direct = exp(-od * ext * .75) * .75 + exp(-od * ext * .16) * .25;
       float powder = mix(1., 1. - exp(-d * 6.), .5 - .4 * max(mu, 0.));
-      vec3 col = tint(p.y, d);
+      vec3 col = tint(p.y, d, textureLod(uWeather, p.xz / 64000., 0.).r);
       float open = skyDepth(p.y);
-      vec3 light = uKeyColor * direct * powder * (ph + .055) * sunDepth(p.y) * 1.9;
+      vec3 light = uKeyColor * direct * powder * (ph + .05) * sunDepth(p.y) * 1.32;
       float up = clamp((p.y + 1500.) / 3800., 0., 1.);
-      light += (uAmbient * mix(.33, .95, up) + uHorizon * .08) * open * mix(1., .72, d);
+      light += (uAmbient * mix(.24, .86, up) + uHorizon * .08) * open * mix(1., .72, d);
       light += murk(p.y) * .9;
       vec3 fl = uFlash.xyz - p;
       light += vec3(.75, .85, 1.25) * uFlash.w * exp(-length(fl) / 900.) * 7.;

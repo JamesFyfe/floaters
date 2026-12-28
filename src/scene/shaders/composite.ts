@@ -58,8 +58,10 @@ vec3 sky(vec3 d, float y) {
   c += vec3(.42, .33, .26) * exp(-ring * 260.) * .16 * smoothstep(.0, .2, e) * (night + .15);
   // Aurora, far off toward the pole
   float a = smoothstep(.25, 1., -d.z) * smoothstep(.03, .16, e) * exp(-e * 5.);
-  float fold = sin(d.x * 16. + uTime * .05 + sin(d.x * 7. - uTime * .03) * 2.) * .5 + .5;
-  c += vec3(.16, .34, .85) * a * pow(fold, 3.) * night * .5;
+  float az = atan(d.x, -d.z);
+  float wave = az * 5. + sin(az * 9. - uTime * .04) * .7 + sin(az * 23. + uTime * .06) * .25;
+  float fold = pow(sin(wave + uTime * .03) * .5 + .5, 2.) * (.55 + .45 * sin(az * 90. + sin(az * 31. + uTime * .2) * 3.));
+  c += mix(vec3(.10, .55, .50), vec3(.32, .22, .85), smoothstep(.05, .4, e)) * a * fold * night * .34;
   for (int i = 0; i < 4; i++) {
     vec3 m = uMoons[i].xyz; float r = uMoons[i].w;
     float k = dot(d, m);
@@ -71,7 +73,7 @@ vec3 sky(vec3 d, float y) {
         float lit = max(dot(n, uSunDir), 0.) + .02;
         float spots = .75 + .25 * sin(n.x * 9. + float(i) * 4.) * sin(n.y * 11. + 2.) + .12 * sin(n.z * 23.);
         float edge = smoothstep(1., .93, rr);
-        c = mix(c, uMoonTint[i] * lit * spots * 1.5 + c * mix(.15, .85, uDay), edge);
+        c = mix(c, uMoonTint[i] * lit * spots * mix(1.5, .5, uDay) + c * mix(.1, 1., uDay), edge);
       }
     }
   }
@@ -106,12 +108,15 @@ void main() {
   vec3 dir = rayDir(vUv);
   float raw = texture(uSceneDepth, vUv).r;
   vec3 col; float dist = 1e6;
+  vec4 sc = texture(uScene, vUv);
   if (raw < 1.) {
     dist = rayLength(raw, vUv);
     float y = uCam.y + dir.y * dist;
-    col = mix(texture(uScene, vUv).rgb, hazeColor(dir, mix(uCam.y, y, .5)), hazeAmount(dist, uCam.y, y));
+    // Edge pixels are part creature, part sky: alpha says how much of each.
+    vec3 own = mix(sc.rgb / max(sc.a, .05), hazeColor(dir, mix(uCam.y, y, .5)), hazeAmount(dist, uCam.y, y));
+    col = sc.a > .98 ? own : mix(sky(dir, uCam.y), own, sc.a);
   } else {
-    col = sky(dir, uCam.y) + texture(uScene, vUv).rgb;
+    col = sky(dir, uCam.y) * (1. - sc.a) + sc.rgb;
   }
   vec4 cl = cloudsAt(vUv, dist);
   col = col * cl.a + cl.rgb;

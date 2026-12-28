@@ -12,7 +12,7 @@ function giantMaterial(tint: string, dark = 0, shape = 0) {
     glslVersion: GLSL3, vertexShader: giantVertex, fragmentShader: giantFragment, side: DoubleSide,
     uniforms: {
       ...air, uNoise: { value: noiseTexture() }, uClock: { value: 0 }, uGlow: { value: 0.5 }, uEye: { value: 1 }, uSang: { value: -1 }, uCalm: { value: 0.5 },
-      uAlarm: { value: 0 }, uDark: { value: dark }, uShape: { value: shape }, uLook: { value: new Vector3(0, 0, -1) }, uCraft: craftUniform,
+      uAlarm: { value: 0 }, uFurl: { value: 0 }, uDark: { value: dark }, uShape: { value: shape }, uLook: { value: new Vector3(0, 0, -1) }, uCraft: craftUniform,
       uGlowTint: { value: linear(tint) }, uScale: { value: 1 },
     },
   })
@@ -30,6 +30,7 @@ function Giants() {
       const u = materials[i].uniforms
       u.uClock.value = sim.time + g.phase
       u.uGlow.value = g.glow; u.uEye.value = g.eye; u.uSang.value = g.sang; u.uCalm.value = g.awake && g.roll === 0 ? g.mood : 0
+      u.uFurl.value = Math.min(1, g.roll / 1.8)
       u.uAlarm.value = Math.max(0, 0.32 - g.mood) * 3
       u.uLook.value.copy(g.look); u.uScale.value = g.scale
     })

@@ -10,8 +10,8 @@ uniform float uDay;
 uniform float uTime;
 uniform vec4 uFlash;      // lightning: where, and how bright
 
-float sunDepth(float y) { return exp(min(y + 300., 0.) / 2600.); }
-float skyDepth(float y) { return exp(min(y + 300., 0.) / 3600.); }
+float sunDepth(float y) { return exp(min(y + 500., 0.) / 1500.); }
+float skyDepth(float y) { return exp(min(y + 500., 0.) / 2100.); }
 
 // What the air itself looks like at a height: cream, then rust, then storm grey, then almost nothing.
 vec3 murk(float y) {
@@ -19,12 +19,12 @@ vec3 murk(float y) {
   vec3 c = mix(storm, rust, smoothstep(-5600., -3300., y));
   c = mix(dark, c, smoothstep(-9300., -7000., y));
   float lit = dot(uAmbient, vec3(.45)) + dot(uKeyColor, vec3(.06));
-  return c * (lit * 1.35 + .03);
+  return c * (lit * .62 + .035);
 }
 vec3 hazeColor(vec3 dir, float y) {
   float mu = max(dot(dir, uSunDir), 0.);
   vec3 c = uHorizon * (.86 + .5 * pow(mu, 6.) * uDay);
-  return mix(murk(y), c, smoothstep(-3600., 200., y));
+  return mix(murk(y), c, smoothstep(-2900., -100., y));
 }
 float hazeRate(float y) {
   float r = mix(1. / 9000., 1. / 38000., smoothstep(-3500., 1500., y));

@@ -462,7 +462,7 @@ export function stepSim(frame: number) {
       sim.timers.column += dt
       if (sim.timers.climbFrom === 0 || craft.boosting) sim.timers.climbFrom = craft.pos.y
       if (sim.timers.column > 1.5) discover('mote.sample')
-      if (sim.timers.column > 3.5) reach('column')
+      if (sim.timers.column > 3) reach('column')
       if (craft.pos.y - sim.timers.climbFrom > 1000) discover('mote.ride')
     } else if (sim.rising < 5) { sim.timers.column = Math.max(0, sim.timers.column - dt); sim.timers.climbFrom = 0 }
     if (craft.fold > 0.8 && sim.speed > 300) { reach('dive'); sim.timers.soar = craft.pos.y }

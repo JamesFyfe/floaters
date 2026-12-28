@@ -79,7 +79,7 @@ export const herdTuning = {
 
 export const thermalTuning = {
   cell: 4200,
-  radius: 330,
+  radius: 420,
   strength: 62,
   floor: -3500,
   top: 3400,
