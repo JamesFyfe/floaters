@@ -57,11 +57,13 @@ uniform mat3 uTurn; uniform float uPale; uniform vec3 uLook; uniform vec3 uCraft
 ${airGLSL}
 
 float bumpAt(vec3 p, float far) {
+  // Up close, keep the texture crisp even where it is seen edge on, and add pores.
+  float near = 1. - smoothstep(120., 600., far), keen = -1.8 * near;
   float a = texture(uNoise, p / 900.).r;
-  float d = far < 700. ? texture(uNoise, p / 8.5 + .1).g * (1. - smoothstep(150., 700., far)) : 0.;
+  float d = near > 0. ? (texture(uNoise, p / 9. + .1, keen).g * .7 + texture(uNoise, p / 2.6 + .4, keen).g * .5) * near : 0.;
   float b = texture(uNoise, p / 170. + .3).g;
-  float c = texture(uNoise, p / 31. + .7).g * (1. - smoothstep(500., 2200., far));
-  return a * .8 + b * .42 + c * .22 + d * .07;
+  float c = texture(uNoise, p / 31. + .7, keen).g * (1. - near * .45) * (1. - smoothstep(500., 2200., far));
+  return a * .8 + b * .42 + c * .22 + d * .12;
 }
 
 void main() {
@@ -164,7 +166,7 @@ void main() {
   light += uKeyColor * vec3(1., .46, .24) * thru * sunD * .20;
   // Light sinks into skin and comes out red along the edge of shadow.
   light += uKeyColor * vec3(1., .20, .16) * exp(-pow((nl - .02) * 4.2, 2.)) * sunD * (body ? .075 : .03) * (1. - uDark);
-  float ao = garden ? .45 + .55 * vKind.y : .55 + .6 * h;
+  float ao = garden ? .45 + .55 * vKind.y : mix(.55 + .6 * h, .78 + .26 * h, 1. - smoothstep(60., 500., far));
   light += (uAmbient * (.46 + .34 * N.y) + uHorizon * vec3(1., .8, .62) * .12 * (1. - N.y)) * skyD * ao;
   light += murk(vWorld.y) * 1.2;
   vec3 fl = uFlash.xyz - (vWorld - cameraPosition) ;
