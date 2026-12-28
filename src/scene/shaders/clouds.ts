@@ -22,6 +22,7 @@ uniform float uGrow;   // step length for each metre of distance
 uniform vec2 uShift;   // where in its pixel each ray goes this frame
 uniform vec2 uSpot;
 uniform float uCloudTop;
+uniform vec3 uCity;     // light of the Lamps' city from within the storm: where, how bright
 uniform vec4 uDome;     // cloud pushed up from below: where, how high, how wide
 ${airGLSL}
 ${rayGLSL}
@@ -213,6 +214,10 @@ void main() {
     // Lightning lights the cloud round it, near white close by and violet farther off.
     float fd = length((uFlash.xyz - p) * vec3(1., .55, 1.));
     light += (vec3(1.1, 1.1, 1.4) * exp(-fd / 420.) * 9. + vec3(.42, .45, .95) * exp(-fd / 1500.) * 1.1) * uFlash.w * mix(.4, 1.15, crease);
+    if (uCity.z > .01) {
+      vec2 cr = (p.xz - uCity.xy) / 5200.;
+      light += vec3(.12, .30, .62) * uCity.z * exp(-dot(cr, cr)) * exp(-abs(p.y + 6700.) / 1100.) * mix(.1, 1.2, crease * crease);
+    }
     vec3 lit = col * light;
     // The red layer smolders: heat shows through where the cloud is thin and folded.
     float hot = smoothstep(-2300., -3100., p.y) * smoothstep(-5500., -4500., p.y);

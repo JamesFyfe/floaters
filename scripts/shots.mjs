@@ -46,7 +46,7 @@ const scenes = {
   puff: { run: `fly(9); sim.tod=.1; const p=sim.craft.pos.clone().set(5200,900,-2500); setInterval(()=>sim.craft.pos.copy(p),5)` },
   'm-bloom': { sim: 9, run: `fly(9); show('bloom')` },
   'm-birth': { sim: 16, run: `fly(9); show('birth')` },
-  'm-hunt': { sim: 16, run: `fly(9); show('hunt')` },
+  'm-hunt': { sim: 3, run: `fly(9); show('hunt')` },
   'm-gather': { sim: 30, run: `fly(9); show('gather')` },
   'm-song': { sim: 8, run: `fly(9); show('song')` },
   'm-corridor': { sim: 9, run: `fly(9); show('corridor')` },

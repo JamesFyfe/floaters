@@ -234,6 +234,8 @@ ${airGLSL}
 ${flyerLook}
 void main() {
   vec3 c = flyer(normalize(vN), normalize(cameraPosition - vWorld), vKind, vWorld.y, 1.);
+  // Up in the light they are dark shapes against the cloud.
+  c *= mix(vec3(1.), vec3(.13, .08, .08), smoothstep(-2300., -900., vWorld.y));
   float eyes = vKind.x < .5 ? smoothstep(.022, .008, length(vec2(vL.z + .53, abs(vL.x) - .036))) * step(0., vL.y) : 0.;
   float run = vKind.x > .5 ? vKind.z * pow(max(0., sin(vKind.y * 9. - uClock * 4.)), 10.) : 0.;
   c += vec3(2.6, 1.5, .45) * vCarry * exp(-dot(vL - vec3(0., -.05, -.45), vL - vec3(0., -.05, -.45)) * 26.);

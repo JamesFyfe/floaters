@@ -39,7 +39,7 @@ function build() {
   const shift = { value: new Vector2() }
   const cloud = pass(cloudFragment, {
     ...air, ...ray, uNoise: { value: noiseTexture() }, uWeather: { value: weatherTexture() }, uSwirl: { value: swirl.texture },
-    uSceneDepth: { value: scene.depthTexture }, uJitter: { value: 0 }, uSteps: { value: 64 }, uGrow: { value: 0.03 }, uShift: shift, uDome: { value: new Vector4() },
+    uSceneDepth: { value: scene.depthTexture }, uJitter: { value: 0 }, uSteps: { value: 64 }, uGrow: { value: 0.03 }, uShift: shift, uDome: { value: new Vector4() }, uCity: { value: new Vector3() },
   })
   const temporal = pass(temporalFragment, {
     ...ray, uNow: { value: march.textures[0] }, uNowDepth: { value: march.textures[1] }, uHistory: { value: null }, uSceneDepth: { value: scene.depthTexture }, uShift: shift,
@@ -123,7 +123,8 @@ export function Pipeline() {
       look.set(0, 0, -170).applyQuaternion(sim.craft.quat).add(sim.craft.pos).sub(pos)
       fl.set(look.x + ray.uCam.value.x, pos.y + look.y, look.z + ray.uCam.value.z, sim.beam.power * 0.16)
     }
-    const { dome, domeAt } = sim.below
+    const { dome, domeAt } = sim.below, { city } = sim
+    p.cloud.uniforms.uCity.value.set(city.x - pos.x + ray.uCam.value.x, city.z - pos.z + ray.uCam.value.z, city.power)
     p.cloud.uniforms.uDome.value.set(domeAt.x - pos.x + ray.uCam.value.x, domeAt.z - pos.z + ray.uCam.value.z, dome * 4300, 4200)
     ray.uCloudTop.value += dome * 4300
 

@@ -63,7 +63,7 @@ export function show(id: Moment) {
   switch (id) {
     case 'bloom': sim.tod = 0.01; beside(floater().pos, 300, 300, 2600); break
     case 'birth': { sim.tod = 0.03; const f = floater(); f.birth = -1; sim.timers.birth = 1; giveBirth(f); beside(f.pos, 200, 500, 2300); break }
-    case 'hunt': sim.tod = 0.44; beside(g0.pos, 1100, 500, 3000); startHunt(0); sim.hunters.forEach((h, i) => h.pos.set(g0.pos.x - 1800 + i * 130, g0.pos.y - 700, g0.pos.z + 3600)); break
+    case 'hunt': sim.tod = 0.44; beside(g0.pos, 1100, 500, 3000); startHunt(0); sim.hunters.forEach((h, i) => { h.pos.set(g0.pos.x + 1000 - i * 90, g0.pos.y + 560 + (i % 2) * 60, g0.pos.z + 2500 + i * 40); h.vel.set(60, 10, -140) }); break
     case 'gather': sim.tod = 0.44; beside(g0.pos, 900, 700, 3400); break
     case 'song': { sim.tod = 0.66; beside(g0.pos, 1100, 420, 2500); chorus(sim.giants.filter((g) => present(g) && g.pos.distanceTo(g0.pos) < 10000).sort((a, b) => b.scale - a.scale)); break }
     case 'corridor': sim.tod = 0.17; goTo('haze'); for (const v of sim.veils) v.furl = 0; lineUp(true); break
