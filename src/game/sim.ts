@@ -1,12 +1,12 @@
 import { Euler, Quaternion, Vector3, type PerspectiveCamera } from 'three'
-import { flightTuning, herdTuning, timeTuning } from '../config/tuning.ts'
+import { flightTuning, herdTuning, spotTuning, timeTuning } from '../config/tuning.ts'
 import { useGame } from '../state/store.ts'
 import { attitude, idleControls, makeCraft, stepFlight } from './flight.ts'
 import { backHeight, eyeSpot, giantHalf, padU, padZ, skinDistance, swim } from './giantShape.ts'
 import { entryById, goals } from './guide.ts'
 import { rng } from './noise.ts'
 import { modsFor } from './upgrades.ts'
-import { advanceTime, cloudAt, layerAt, liftAt, thermalsNear } from './sky.ts'
+import { advanceTime, cloudAt, layerAt, liftAt, spotDistance, thermalsNear } from './sky.ts'
 
 export type Giant = {
   pos: Vector3; quat: Quaternion; vel: Vector3; scale: number; roll: number; yaw: number
@@ -14,6 +14,8 @@ export type Giant = {
   mood: number; eye: number; glow: number
   /** Seconds since she last began to sing. */
   sang: number; phase: number; awake: boolean; look: Vector3; base: number
+  /** Circles the middle of the Red Spot this far out. 0 while still on the way there. */
+  orbit: number
 }
 export type Drifter = { pos: Vector3; vel: Vector3; size: number; phase: number; slot: Vector3; bored: number; joined: number; home: number; glow: number }
 export type Hunter = { pos: Vector3; vel: Vector3; quat: Quaternion; phase: number; slot: Vector3 }
@@ -27,10 +29,17 @@ const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z)
 function makeGiant(x: number, y: number, z: number, scale: number, phase: number): Giant {
   return {
     pos: V(x, y, z), quat: new Quaternion(), vel: V(0, 0, -herdTuning.speed), scale, roll: 0, yaw: 0,
-    mood: 0.5, eye: 1, glow: 0.4, sang: 99, phase, awake: true, look: V(0, 0, -1), base: y,
+    mood: 0.5, eye: 1, glow: 0.4, sang: 99, phase, awake: true, look: V(0, 0, -1), base: y, orbit: 0,
   }
 }
 const oldOne = makeGiant(-900, 700, -9000, 1, 0)
+/** Those already gathered in the Red Spot. */
+const gathered = [[0.4, 1700, 900, 1.35], [2.3, 2500, 1900, 0.8], [3.6, 1300, 2700, 0.6], [4.4, 2600, 300, 1.05], [5.6, 2100, 3400, 0.45]].map(([a, d, y, scale], i) => {
+  const g = makeGiant(spotTuning.x + Math.cos(a) * d, y, spotTuning.z + Math.sin(a) * d, scale, 7 + i * 3)
+  g.orbit = d
+  g.yaw = -a
+  return g
+})
 
 export const sim = {
   craft: makeCraft(),
@@ -42,7 +51,7 @@ export const sim = {
   timeSpeed: 1,
   time: 0,
   speed: 150,
-  giants: [oldOne, makeGiant(2900, 1250, -11200, 0.72, 2), makeGiant(-4300, 300, -12300, 1.2, 4), makeGiant(900, 1500, -14800, 0.5, 1)] as Giant[],
+  giants: [oldOne, makeGiant(2900, 1250, -11200, 0.72, 2), makeGiant(-4300, 300, -12300, 1.2, 4), makeGiant(900, 1500, -14800, 0.5, 1), ...gathered] as Giant[],
   drifters: [] as Drifter[],
   hunters: [] as Hunter[],
   hunt: { mode: 'away' as 'away' | 'chase' | 'lead', timer: 0 },
@@ -125,7 +134,17 @@ function stepGiants(dt: number) {
       }
     }
     // She sleeps side on to the way you come, and turns to join the herd once awake.
-    g.yaw += ((g.awake ? Math.sin(time * 0.011 + g.phase) * 0.22 : asleepYaw) - g.yaw) * Math.min(1, dt * 0.035)
+    const sx = g.pos.x - spotTuning.x, sz = g.pos.z - spotTuning.z, sd = Math.hypot(sx, sz)
+    let aim = asleepYaw
+    if (g.orbit) {
+      // Round and round, easing back to her own circle.
+      const pull = Math.max(-1.2, Math.min(1.2, (sd - g.orbit) / 500))
+      aim = Math.atan2(-(-sz - sx * pull), -(sx - sz * pull))
+    } else if (g.awake) {
+      aim = Math.atan2(sx, sz) + Math.sin(time * 0.011 + g.phase) * 0.22
+      if (sd < 5000) g.orbit = 1500 + g.scale * 1000
+    }
+    g.yaw += Math.atan2(Math.sin(aim - g.yaw), Math.cos(aim - g.yaw)) * Math.min(1, dt * (g.orbit ? 0.16 : 0.035))
     const alarm = Math.max(0, 0.32 - g.mood) * 3
     const sink = g.base + Math.sin(t * 0.05) * 90 - alarm * 420
     e.set(Math.sin(t * 0.05 + 1.5) * 0.03, g.yaw, g.roll + Math.sin(t * 0.09) * 0.035, 'YXZ')
@@ -416,6 +435,15 @@ export function stepSim(frame: number) {
   const t = sim.time
   sim.wind.x += Math.sin(t * 1.7) * rough * 9
   sim.wind.y += Math.sin(t * 2.3 + 1) * rough * 11
+  const sd = spotDistance(craft.pos.x, craft.pos.z)
+  if (sd < spotTuning.edge && craft.pos.y < spotTuning.top + 900) {
+    // The storm carries you round with it, and lifts you up the inside of its wall.
+    const k = Math.exp(-(((sd - spotTuning.crest) / 1900) ** 2))
+    sim.wind.x -= ((craft.pos.z - spotTuning.z) / sd) * k * spotTuning.wind
+    sim.wind.z += ((craft.pos.x - spotTuning.x) / sd) * k * spotTuning.wind
+    sim.wind.y += k * spotTuning.lift
+    if (flying && sd < spotTuning.eye && craft.pos.y > -2500) { if (discover('spot.eye')) sim.giants.forEach((o, i) => { if (o.orbit) o.sang = -1 - (i % 5) * 0.8 }); reach('spot') }
+  }
   stepGiants(dt)
 
   if (sim.dock) {
@@ -461,6 +489,7 @@ export function stepSim(frame: number) {
       sim.giants.forEach((o, i) => { if (o !== a.giant && o.awake) o.sang = -1.5 - i })
       discover('giant.song')
       reach('call')
+      if (a.giant.orbit && spotDistance(craft.pos.x, craft.pos.z) < spotTuning.eye + 600) { discover('spot.chorus'); reach('chorus') }
     } else { play('drifter'); discover('drifter.song') }
   }
   if (flying) {
@@ -509,16 +538,18 @@ export function goalSpot(id: string): Vector3 | null {
   }
   if (id === 'find' || id === 'photo' || id === 'call') return tmp2.copy(sim.giants[0].pos)
   if (id === 'land') return padSpot(sim.giants[0], tmp2)
+  if (id === 'spot' || id === 'chorus') return tmp2.set(spotTuning.x, 1200, spotTuning.z)
   if (id === 'free' && sim.nearest.d > 9000) return tmp2.copy(sim.giants[0].pos)
   return null
 }
 
-export function goTo(place: 'herd' | 'haze' | 'brown' | 'storm' | 'dark') {
+export function goTo(place: 'herd' | 'spot' | 'haze' | 'brown' | 'storm' | 'dark') {
   const { craft } = sim
   sim.dock = null
   craft.heat = 0; craft.hull = 1; craft.quat.identity(); craft.vel.set(0, 0, -160)
   const g = sim.giants[0]
   if (place === 'herd') craft.pos.copy(g.pos).add(tmp.set(900, 450, 2300))
+  else if (place === 'spot') craft.pos.set(spotTuning.x, 2600, spotTuning.z + 15000)
   else craft.pos.y = { haze: 4600, brown: -2700, storm: -5800, dark: -8300 }[place]
   sim.hunt.timer = 0
 }

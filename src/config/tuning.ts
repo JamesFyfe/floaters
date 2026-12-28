@@ -86,6 +86,9 @@ export const thermalTuning = {
   top: 3400,
 }
 
+/** The Great Red Spot, far smaller than life: a wall of cloud round a calm eye, where the Giants gather. */
+export const spotTuning = { x: 1500, z: -36000, eye: 3500, crest: 5400, edge: 10500, top: 5000, wind: 70, lift: 26 }
+
 export type Quality = 'low' | 'medium' | 'high'
 export const qualityPresets: Record<Quality, { label: string; dpr: number; cloudScale: number; steps: number; msaa: number; motes: number }> = {
   low: { label: 'Low', dpr: 1, cloudScale: 0.3, steps: 44, msaa: 0, motes: 900 },

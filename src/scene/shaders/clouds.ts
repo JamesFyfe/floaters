@@ -1,9 +1,14 @@
+import { spotTuning } from '../../config/tuning.ts'
 import { airGLSL, rayGLSL } from './common.ts'
 
 /** Marches through the cloud decks into a small picture: light gathered and how much shows through. */
 export const cloudFragment = /* glsl */ `
 precision highp float;
 precision highp sampler3D;
+#define EYE ${spotTuning.eye.toFixed(1)}
+#define CREST ${spotTuning.crest.toFixed(1)}
+#define EDGE ${spotTuning.edge.toFixed(1)}
+#define TOP ${spotTuning.top.toFixed(1)}
 in vec2 vUv;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outDepth;
@@ -12,6 +17,8 @@ uniform sampler2D uWeather;
 uniform sampler2D uSceneDepth;
 uniform float uJitter;
 uniform int uSteps;
+uniform vec2 uSpot;
+uniform float uCloudTop;
 ${airGLSL}
 ${rayGLSL}
 
@@ -23,10 +30,19 @@ float shape(float y, float n, float base, float top, float cover) {
 }
 
 float density(vec3 p, float lod, bool fine) {
-  if (p.y > 3000.) return 0.;
+  if (p.y > uCloudTop) return 0.;
   vec2 w = textureLod(uWeather, p.xz / 64000., 0.).rg;
   float d = 0.;
-  if (p.y > -1500.) {
+  vec2 rel = p.xz - uSpot;
+  float sr = length(rel);
+  if (sr < EDGE && p.y > -3400.) {
+    // The Red Spot: the same noise, wound round its middle so the wall streams.
+    float a = 5200. / (sr + 1400.) * 1.9 + uTime * .012;
+    vec2 wound = mat2(cos(a), sin(a), -sin(a), cos(a)) * rel;
+    float n = textureLod(uNoise, vec3(wound.x, p.y * .8, wound.y) / 8000., lod).r;
+    float top = -1700. + (TOP + 1700.) * smoothstep(EYE, CREST, sr) * (1. - .72 * smoothstep(6200., EDGE, sr));
+    d = shape(p.y, n, -3400., top + (n - .6) * 1500., .80);
+  } else if (p.y > -1500. && p.y < 3000.) {
     float n = textureLod(uNoise, p / 8000., lod).r;
     d = shape(p.y, n, -1500., -600. + 3500. * w.r * w.r, (.44 + .30 * w.r) * (1. - w.g * .85));
   }
@@ -70,10 +86,10 @@ void main() {
   float scene = raw >= 1. ? 1e6 : rayLength(raw, vUv);
   float tMin = 0., tMax = min(scene, 46000.);
   // Skip the clear air above the tallest cloud.
-  if (uCam.y > 3000.) {
+  if (uCam.y > uCloudTop) {
     if (dir.y >= -.0005) tMax = 0.;
-    else tMin = (uCam.y - 3000.) / -dir.y;
-  } else if (dir.y > .0005) tMax = min(tMax, (3000. - uCam.y) / dir.y);
+    else tMin = (uCam.y - uCloudTop) / -dir.y;
+  } else if (dir.y > .0005) tMax = min(tMax, (uCloudTop - uCam.y) / dir.y);
   if (dir.y < -.0005) tMax = min(tMax, (uCam.y + 10500.) / -dir.y);
 
   float mu = dot(dir, uKey);
@@ -106,6 +122,9 @@ void main() {
       float direct = exp(-od * ext * .75) * .75 + exp(-od * ext * .16) * .25;
       float powder = mix(1., 1. - exp(-d * 6.), .5 - .4 * max(mu, 0.));
       vec3 col = tint(p.y, d, textureLod(uWeather, p.xz / 64000., 0.).r);
+      float red = 1. - smoothstep(EDGE * .72, EDGE * 1.15, length(p.xz - uSpot));
+      float band = sin(p.y * .006 + length(p.xz - uSpot) * .004 + d * 2.) * .5 + .5;
+      col = mix(col, mix(vec3(.56, .11, .05), vec3(.93, .38, .21), band * .75), red * smoothstep(-6000., -3000., p.y));
       float open = skyDepth(p.y);
       vec3 light = uKeyColor * direct * powder * (ph + .05) * sunDepth(p.y) * 1.32;
       float up = clamp((p.y + 1500.) / 3800., 0., 1.);

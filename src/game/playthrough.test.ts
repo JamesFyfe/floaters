@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three'
 import { expect, test } from 'vitest'
 import { useGame } from '../state/store.ts'
 import { attitude } from './flight.ts'
+import { spotTuning } from '../config/tuning.ts'
 import { goals } from './guide.ts'
 import { call, canLand, goalSpot, landOrLaunch, padSpot, photographed, sim, stepSim } from './sim.ts'
 import { PerspectiveCamera } from 'three'
@@ -36,7 +37,7 @@ test('the opening can be flown from the first dive to landing on the Giant', () 
     else if (id === 'soar') { controls.roll = 0; controls.pitch = attitude(craft.quat).pitch < 0.6 ? 1 : 0 }
     else if (id === 'column') steer(goalSpot('column')!)
     else if (id === 'land') { steer(padSpot(sim.giants[0], new Vector3()).add(new Vector3(0, 60, 0))); if (canLand()) landOrLaunch() }
-    else if (id === 'free') break
+    else if (id === 'spot') break
     else {
       const p = goalSpot(id)!.clone().add(new Vector3(700, 520, 300))
       steer(p)
@@ -46,7 +47,7 @@ test('the opening can be flown from the first dive to landing on the Giant', () 
     stepSim(dt)
   }
   console.log(log.join('\n'), '\nfound', useGame.getState().found.join(' '))
-  expect(goals[goal].id).toBe('free')
+  expect(goals[goal].id).toBe('spot')
   expect(craft.hull).toBeGreaterThan(0.5)
   // And off again.
   for (let i = 0; i < 300; i++) stepSim(dt)
@@ -55,6 +56,25 @@ test('the opening can be flown from the first dive to landing on the Giant', () 
   for (let i = 0; i < 300; i++) stepSim(dt)
   expect(sim.dock).toBeNull()
   expect(craft.vel.length()).toBeGreaterThan(110)
+})
+
+test('the Red Spot can be reached, and the Giants there answer', () => {
+  const { craft, controls } = sim
+  const cx = spotTuning.x, cz = spotTuning.z
+  let calledAt = -9, t = 0
+  for (; t < 400 && goals[useGame.getState().goal].id !== 'free'; t += 1 / 60) {
+    const inside = Math.hypot(craft.pos.x - cx, craft.pos.z - cz) < spotTuning.eye
+    steer(inside ? sim.giants[4].pos.clone().add(new Vector3(0, 450, 0)) : new Vector3(cx, 2500, cz))
+    controls.fold = false
+    controls.boost = !inside && craft.heat < 0.6
+    if (inside && t - calledAt > 4) { calledAt = t; call() }
+    stepSim(1 / 60)
+  }
+  console.log(`Red Spot after ${t.toFixed(0)}s, hull ${craft.hull.toFixed(2)}`)
+  expect(goals[useGame.getState().goal].id).toBe('free')
+  for (let i = 0; i < 60 * 240; i++) stepSim(1 / 60)
+  for (const g of sim.giants.filter((g) => g.orbit)) expect(Math.hypot(g.pos.x - cx, g.pos.z - cz)).toBeLessThan(3600)
+  controls.boost = false
 })
 
 test('the deep can be reached, and holds hunters, lamps and something else', () => {

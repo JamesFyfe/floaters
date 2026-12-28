@@ -21,12 +21,13 @@ function giantMaterial(tint: string, dark = 0, shape = 0) {
 
 function Giants() {
   const geometry = useMemo(() => makeGiantGeometry(1), [])
-  const materials = useMemo(() => sim.giants.map((_, i) => giantMaterial(['#5fe8d2', '#7ad0ff', '#66e6b4', '#a8c4ff'][i])), [])
+  const materials = useMemo(() => sim.giants.map((_, i) => giantMaterial(['#5fe8d2', '#7ad0ff', '#66e6b4', '#a8c4ff'][i % 4])), [])
   const meshes = useRef<(Mesh | null)[]>([])
   useFrame(() => {
     sim.giants.forEach((g, i) => {
       const m = meshes.current[i]
       if (!m) return
+      m.visible = g.pos.distanceTo(sim.craft.pos) < 30000
       m.position.copy(g.pos); m.quaternion.copy(g.quat); m.scale.setScalar(g.scale)
       const u = materials[i].uniforms
       u.uClock.value = sim.time + g.phase

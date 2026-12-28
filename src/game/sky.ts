@@ -1,4 +1,4 @@
-import { layers, thermalTuning, timeTuning } from '../config/tuning.ts'
+import { layers, spotTuning, thermalTuning, timeTuning } from '../config/tuning.ts'
 import { hash, makeCloudNoise, cloudNoiseSize, value3 } from './noise.ts'
 
 /** The weather map repeats every this many metres. All cloud noise repeats inside it. */
@@ -53,9 +53,15 @@ function noiseAt(x: number, y: number, z: number) {
   return px[(c(z) * s * s + c(y) * s + c(x)) * 2] / 255
 }
 
+export const spotDistance = (x: number, z: number) => Math.hypot(x - spotTuning.x, z - spotTuning.z)
+/** How high the Red Spot's cloud stands at a distance from its middle. The cloud shader has the same line. */
+export const spotTop = (r: number) => -1700 + (spotTuning.top + 1700) * smooth(spotTuning.eye, spotTuning.crest, r) * (1 - 0.72 * smooth(6200, spotTuning.edge, r))
+
 /** Roughly what the cloud shader draws here, without its fine detail. Used for turbulence and whiteouts. */
 export function cloudAt(x: number, y: number, z: number) {
-  if (y > 3400) return 0
+  if (y > spotTuning.top + 400) return 0
+  const r = spotDistance(x, z)
+  if (r < spotTuning.edge) return y < spotTop(r) - 250 && y > -3200 ? 0.7 : 0
   const [tall, chasm] = weatherAt(x, z)
   const n = noiseAt(x, y, z)
   const shape = (base: number, top: number, cover: number) => {

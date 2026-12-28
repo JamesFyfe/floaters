@@ -20,6 +20,9 @@ export const ray = {
   uTan: { value: new Vector2(1, 1) },
   uNear: { value: 1 },
   uFar: { value: 1 },
+  /** The Red Spot's middle, in the wrapped map near the camera, and how high clouds can stand. */
+  uSpot: { value: new Vector2() },
+  uCloudTop: { value: 3000 },
 }
 /** The plane's place and its shadow, for creatures to catch. */
 export const craftUniform = { value: new Vector3() }

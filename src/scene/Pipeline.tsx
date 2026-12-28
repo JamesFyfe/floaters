@@ -4,7 +4,7 @@ import {
   DepthTexture, FloatType, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera,
   PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer,
 } from 'three'
-import { qualityPresets } from '../config/tuning.ts'
+import { qualityPresets, spotTuning } from '../config/tuning.ts'
 import { weatherSpan } from '../game/sky.ts'
 import { sim } from '../game/sim.ts'
 import { useGame } from '../state/store.ts'
@@ -96,6 +96,8 @@ export function Pipeline() {
     ray.uCamBasis.value.extractRotation(cam.matrixWorld)
     const wrap = (n: number) => ((n % weatherSpan) + weatherSpan) % weatherSpan
     ray.uCam.value.set(wrap(pos.x), pos.y, wrap(pos.z))
+    ray.uSpot.value.set(spotTuning.x - pos.x + ray.uCam.value.x, spotTuning.z - pos.z + ray.uCam.value.z)
+    ray.uCloudTop.value = Math.hypot(spotTuning.x - pos.x, spotTuning.z - pos.z) < 52000 ? spotTuning.top + 100 : 3000
     const tan = Math.tan((cam.fov * Math.PI) / 360)
     ray.uTan.value.set(tan * cam.aspect, tan)
     ray.uNear.value = cam.near

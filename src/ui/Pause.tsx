@@ -5,7 +5,7 @@ import { goTo, sim } from '../game/sim.ts'
 import { setLight } from '../scene/air.ts'
 import { useGame } from '../state/store.ts'
 
-const places = [['herd', 'The herd'], ['haze', 'High haze'], ['brown', 'Brown canyons'], ['storm', 'Storm layer'], ['dark', 'The hot dark']] as const
+const places = [['herd', 'The herd'], ['spot', 'The Red Spot'], ['haze', 'High haze'], ['brown', 'Brown canyons'], ['storm', 'Storm layer'], ['dark', 'The hot dark']] as const
 const times = [['Dawn', 0.03], ['Noon', 0.22], ['Sunset', 0.455], ['Night', 0.7]] as const
 
 export function Pause() {

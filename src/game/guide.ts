@@ -1,4 +1,4 @@
-export type SpeciesId = 'giant' | 'drifter' | 'mote' | 'hunter' | 'lamp' | 'below'
+export type SpeciesId = 'giant' | 'drifter' | 'mote' | 'hunter' | 'lamp' | 'below' | 'spot'
 export type Entry = { id: string; title: string; hint: string; text: string; insight: number }
 export type Species = { id: SpeciesId; name: string; size: string; entries: Entry[] }
 
@@ -50,6 +50,13 @@ export const guide: Species[] = [
       { id: 'below.seen', title: 'A shape', hint: 'Something is down there, where the lightning is.', text: 'One flash. It went on past both edges of what the light could reach.', insight: 60 },
     ],
   },
+  {
+    id: 'spot', name: 'The gathering', size: 'Every Giant there is',
+    entries: [
+      { id: 'spot.eye', title: 'The eye of the storm', hint: 'Get inside the great red storm.', text: 'Past the wall the wind just stops. They were already here, circling, as if they had been expecting someone.', insight: 50 },
+      { id: 'spot.chorus', title: 'One song', hint: 'Call out to the Giants gathered in the red storm.', text: 'Slow it down and the Drifters’ quick song is the same three notes. So is the Hunters’ cry. They aren’t different animals. They are ages of the same one.', insight: 80 },
+    ],
+  },
 ]
 export const allEntries = guide.flatMap((s) => s.entries)
 export const entryById = (id: string) => allEntries.find((e) => e.id === id)
@@ -64,5 +71,7 @@ export const goals: Goal[] = [
   { id: 'photo', title: 'Take a picture', text: 'Nobody will believe this. Get her in frame and press {photo}.' },
   { id: 'call', title: 'Say hello', text: 'Fly gently beside her and press {call}.' },
   { id: 'land', title: 'An invitation', text: 'There is a ring of lights on her back. Come in low and press {land}.' },
+  { id: 'spot', title: 'Where they are going', text: 'The whole herd is headed for the red storm. Climb over its wall, or dive straight through.' },
+  { id: 'chorus', title: 'The gathering', text: 'It is calm in here. Fly in among them and press {call}.' },
   { id: 'free', title: 'The sky is yours', text: 'Fill in the field guide. The life changes the deeper you go.' },
 ]
