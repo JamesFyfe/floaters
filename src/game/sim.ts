@@ -5,6 +5,7 @@ import { attitude, idleControls, makeCraft, stepFlight } from './flight.ts'
 import { backHeight, eyeSpot, giantHalf, padU, padZ, skinDistance, swim } from './giantShape.ts'
 import { entryById, goals } from './guide.ts'
 import { rng } from './noise.ts'
+import { modsFor } from './upgrades.ts'
 import { advanceTime, cloudAt, layerAt, liftAt, thermalsNear } from './sky.ts'
 
 export type Giant = {
@@ -57,6 +58,7 @@ export const sim = {
   wind: V(),
   rising: 0,
   nearest: { d: 1e9, giant: null as Giant | null },
+  mods: modsFor({}),
   timers: { formation: 0, ride: 0, wake: 0, lamp: 0, climbFrom: 0, column: 0, soar: 0, answer: 0 },
   answer: null as null | { at: number; who: 'giant' | 'drifter'; giant?: Giant },
   sounds: [] as { kind: Sound; at?: Vector3; power?: number }[],
@@ -65,13 +67,15 @@ export const sim = {
 }
 export type Sim = typeof sim
 
+const asleepYaw = 1.2
 oldOne.roll = Math.PI
+oldOne.yaw = asleepYaw
 oldOne.awake = false
 oldOne.eye = 0
 for (let i = 0; i < 16; i++) {
   sim.drifters.push({
     pos: V(400 + r() * 1200, 900 + r() * 500, -4500 - r() * 900), vel: V(0, 0, -60), size: 10 + r() * r() * 34, phase: r() * 10,
-    slot: V((i % 2 ? 1 : -1) * (45 + (i % 8) * 16), -10 + r() * 45, -90 + r() * 130), bored: 0, joined: 0, home: i % 4, glow: 0.5,
+    slot: V((i % 2 ? 1 : -1) * (60 + (i % 8) * 18), -34 + r() * 30, -120 + r() * 130), bored: 0, joined: 0, home: i % 4, glow: 0.5,
   })
 }
 for (let i = 0; i < 3; i++) sim.hunters.push({ pos: V(0, -30000, 0), vel: V(0, 0, -150), quat: new Quaternion(), phase: i * 2, slot: V((i - 1) * 90, i === 1 ? 14 : -8, i === 1 ? -150 : -90) })
@@ -120,12 +124,13 @@ function stepGiants(dt: number) {
         reach('find')
       }
     }
-    g.yaw = Math.sin(time * 0.011 + g.phase) * 0.22
+    // She sleeps side on to the way you come, and turns to join the herd once awake.
+    g.yaw += ((g.awake ? Math.sin(time * 0.011 + g.phase) * 0.22 : asleepYaw) - g.yaw) * Math.min(1, dt * 0.035)
     const alarm = Math.max(0, 0.32 - g.mood) * 3
     const sink = g.base + Math.sin(t * 0.05) * 90 - alarm * 420
     e.set(Math.sin(t * 0.05 + 1.5) * 0.03, g.yaw, g.roll + Math.sin(t * 0.09) * 0.035, 'YXZ')
     g.quat.setFromEuler(e)
-    g.vel.set(-Math.sin(g.yaw), 0, -Math.cos(g.yaw)).multiplyScalar(herdTuning.speed * (1 + alarm * 0.6))
+    g.vel.set(-Math.sin(g.yaw), 0, -Math.cos(g.yaw)).multiplyScalar(herdTuning.speed * (g.awake ? 1 + alarm * 0.6 : 0.15))
     g.vel.y = (sink - g.pos.y) * 0.12
     g.pos.addScaledVector(g.vel, dt)
     g.sang += dt
@@ -352,9 +357,9 @@ export function call() {
   const { craft } = sim
   play('call')
   const g = sim.nearest.giant
-  if (g && g.awake && sim.nearest.d < 1300) {
+  if (g && g.awake && sim.nearest.d < 1300 * sim.mods.voice) {
     sim.answer = { at: sim.time + 1.7, who: 'giant', giant: g }
-  } else if (sim.drifters.some((d) => d.pos.distanceTo(craft.pos) < 900)) sim.answer = { at: sim.time + 0.9, who: 'drifter' }
+  } else if (sim.drifters.some((d) => d.pos.distanceTo(craft.pos) < 900 * sim.mods.voice)) sim.answer = { at: sim.time + 0.9, who: 'drifter' }
 }
 
 const ndc = V()
@@ -432,10 +437,11 @@ export function stepSim(frame: number) {
     left = 0
   } else {
     sim.controls.assist = g.assist
+    sim.mods = modsFor(g.fitted)
     left += dt
     const u = flying ? sim.controls : demo()
     while (left >= flightTuning.step) {
-      stepFlight(craft, u, sim.wind, flightTuning.step, g.sandbox)
+      stepFlight(craft, u, sim.wind, flightTuning.step, g.sandbox, sim.mods)
       left -= flightTuning.step
     }
   }
@@ -449,7 +455,7 @@ export function stepSim(frame: number) {
     sim.answer = null
     if (a.who === 'giant' && a.giant) {
       a.giant.sang = 0
-      a.giant.mood = Math.min(1, a.giant.mood + herdTuning.callCalm)
+      a.giant.mood = Math.min(1, a.giant.mood + herdTuning.callCalm * sim.mods.voice)
       play('giant', a.giant.pos)
       sim.rumble.low = 0.8
       sim.giants.forEach((o, i) => { if (o !== a.giant && o.awake) o.sang = -1.5 - i })
@@ -481,7 +487,7 @@ export function stepSim(frame: number) {
     g.set({
       hud: {
         speed: Math.round(sim.speed), height: Math.round(craft.pos.y / 10) * 10, layer: layerAt(craft.pos.y).name, heat: craft.heat, hull: craft.hull,
-        overheated: craft.overheated, stall: craft.load > 1.05 && !sim.dock, ...moods(), canLand: canLand(), docked: !!sim.dock && sim.dock.t === 1, rising: sim.rising,
+        overheated: craft.overheated, stall: craft.load > 1.05 && !sim.dock, ...moods(), canLand: canLand(), crushing: craft.pos.y < sim.mods.crush && !g.sandbox, docked: !!sim.dock && sim.dock.t === 1, rising: sim.rising,
       },
     })
   }

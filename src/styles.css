@@ -75,3 +75,6 @@ table { border-spacing: 0 8px; } td { padding-right: 18px; vertical-align: top; 
 @media (orientation: landscape) and (max-height: 520px) { .touch .ring { bottom: 16px; } .touch .small { bottom: 158px; max-width: 340px; flex-wrap: nowrap; } .touch .big { bottom: 60px; } .title { gap: 12px; } .title h1 { font-size: 3rem; } }
 @media (prefers-reduced-motion: reduce) { .goal, .toasts article { animation: none; } }
 .failed { position: fixed; inset: 0; background: var(--night); padding: 10vh 8vw; display: grid; gap: 16px; align-content: start; }
+.shop { margin-bottom: 32px; display: grid; gap: 10px; } .shop > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5em), 1fr)); gap: 12px; }
+.shop button { display: grid; gap: 6px; align-content: start; text-align: left; padding: 14px 16px; } .shop b { display: flex; justify-content: space-between; font-weight: 640; } .shop em { font-style: normal; color: var(--teal); }
+.shop span { font-size: 0.92rem; } .shop button:disabled { opacity: 0.6; cursor: default; background: rgb(255 246 230 / 0.09); } .shop i { display: flex; gap: 5px; } .shop s { width: 22px; height: 5px; border-radius: 3px; background: rgb(255 246 230 / 0.25); } .shop s.on { background: var(--teal); }

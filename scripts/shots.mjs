@@ -17,6 +17,15 @@ const scenes = {
   sunset: { run: `fly(4); wake(); sim.tod=.47; sim.craft.pos.set(0,1500,-3000); sim.look.yaw=1.2` },
   brown: { run: `fly(4); sim.tod=.2; sim.craft.pos.set(9000,-2700,4000); sim.hunt.timer=9` },
   storm: { run: `fly(4); sim.tod=.2; sim.craft.pos.set(0,-6100,0)` },
+  asleep: { run: 'fly(3); sim.tod=.08; const g=sim.giants[0]; sim.craft.pos.copy(g.pos); sim.craft.pos.z+=3700; sim.craft.pos.y+=250; sim.craft.pos.x+=200' },
+  roll: { run: `fly(3); sim.tod=.12; const g=sim.giants[0]; g.awake=true; g.roll=1.5; g.eye=.4; sim.craft.pos.copy(g.pos); sim.craft.pos.x+=1500; sim.craft.pos.y+=300; sim.craft.pos.z+=1200; sim.look.yaw=.9; const id=setInterval(()=>{sim.look.yaw=.9},5)` },
+  drifters: { run: `fly(7); wake(); sim.tod=.12; sim.craft.pos.copy(sim.drifters[0].pos); sim.craft.pos.z+=260; sim.drifters.forEach((d,i)=>{d.pos.copy(sim.craft.pos); d.pos.x+=(i%5-2)*70; d.pos.z-=120+i*22; d.pos.y+=(i%3)*35-10})` },
+  dive: { run: `fly(); sim.tod=.1; sim.craft.pos.set(0,4000,0); sim.craft.quat.set(-.45,0,0,.89).normalize(); sim.craft.vel.set(0,-260,-200); window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}))` },
+  dock: { run: `fly(7); wake(); sim.tod=.46; const g=sim.giants[0]; g.mood=1; g.sang=1; sim.dock={giant:g,t:.9,from:g.pos.clone(),fromQuat:g.quat.clone()}; const id=setInterval(()=>{sim.look.yaw=.6; sim.look.pitch=-.12},5)` },
+  hunters: { run: `fly(7); sim.tod=.2; sim.craft.pos.set(9000,-2300,4000); sim.hunt.mode='lead'; sim.hunt.timer=1; sim.hunters.forEach((h,i)=>{h.pos.copy(sim.craft.pos).add(h.slot); h.vel.copy(sim.craft.vel)})` },
+  lamps: { run: `fly(7); sim.tod=.2; sim.craft.pos.set(0,-6300,0); sim.lamps.forEach((l,i)=>{l.pos.set((i-1)*500,-6300+i*80,-900-i*250); l.phase=1.2}); sim.flash.next=.3` },
+  guide: { run: `fly(7); game.getState().set({screen:'guide',fitted:{hull:1},found:['giant.portrait','giant.song','giant.land','drifter.portrait']}); sim.dock={giant:sim.giants[0],t:1,from:sim.craft.pos.clone(),fromQuat:sim.craft.quat.clone()}; game.getState().set({})` },
+  pause: { run: `fly(7); game.getState().set({screen:'pause'})` },
   haze: { run: `fly(4); sim.tod=.06; sim.craft.pos.set(0,5200,0); sim.look.pitch=-.25` },
 }
 const names = process.argv.slice(2).filter((a) => !a.startsWith('-'))

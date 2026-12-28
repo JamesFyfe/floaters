@@ -1,5 +1,6 @@
 import { Canvas } from '@react-three/fiber'
 import { Component, useEffect, useState, type ReactNode } from 'react'
+import { audio } from './audio/audio.ts'
 import { qualityPresets } from './config/tuning.ts'
 import { noisePixels, weatherPixels } from './game/sky.ts'
 import { sim } from './game/sim.ts'
@@ -35,6 +36,11 @@ export function App() {
     // Let the first words paint before the clouds are made.
     const t = setTimeout(() => { noisePixels(); weatherPixels(); setReady(true) }, 60)
     return () => clearTimeout(t)
+  }, [])
+  useEffect(() => {
+    const wake = () => { if (audio.ctx || useGame.getState().screen !== 'title') audio.start() }
+    addEventListener('pointerdown', wake); addEventListener('keydown', wake)
+    return () => { removeEventListener('pointerdown', wake); removeEventListener('keydown', wake) }
   }, [])
   useEffect(() => {
     const hide = () => { if (document.hidden && useGame.getState().screen === 'fly') useGame.getState().set({ screen: 'pause' }) }

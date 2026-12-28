@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
+import { modsFor, type Mods } from './upgrades.ts'
 import { flightTuning as T, heatTuning as H, skyLimits } from '../config/tuning.ts'
 
 export type Controls = {
@@ -55,8 +56,9 @@ export function attitude(q: Quaternion) {
   return { bank: Math.atan2(-right.y, up.y), pitch: Math.asin(clamp(f.y, -1, 1)), heading: Math.atan2(f.x, -f.z) }
 }
 
+const stock = modsFor({})
 /** One fixed step. `wind` is the moving air, m/s. */
-export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, sandbox = false) {
+export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, sandbox = false, mods: Mods = stock) {
   c.fold = clamp(c.fold + (u.fold ? 1 : -1) * T.foldRate * dt, 0, 1)
   const rho = airDensity(c.pos.y)
 
@@ -99,7 +101,7 @@ export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, san
   acc.y += T.gravity
   acc.addScaledVector(dir, -acc.dot(dir))
   const need = acc.length()
-  const most = rho * v * v * mix(T.liftSpread, T.liftFolded, c.fold)
+  const most = rho * v * v * mix(T.liftSpread * mods.lift, T.liftFolded, c.fold)
   c.load = need / Math.max(1, most)
   if (need > most) acc.multiplyScalar(most / need)
   const lift = Math.min(need, most)
@@ -116,7 +118,7 @@ export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, san
   if (c.overheated && c.heat < H.restart) c.overheated = false
   c.boosting = u.boost && !c.overheated
   let thrust = 0
-  if (c.boosting) thrust = T.boostThrust
+  if (c.boosting) thrust = T.boostThrust * mods.boost
   else if (u.engine && !c.overheated && c.fold < 0.5) thrust = clamp((T.cruiseSpeed - v) * 0.5 + 2, 0, T.cruiseThrust)
   c.thrust = thrust / T.boostThrust
   acc.addScaledVector(f, thrust)
@@ -129,7 +131,7 @@ export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, san
   c.pos.addScaledVector(c.vel, dt)
 
   const heating = c.boosting ? H.boost : (thrust / T.cruiseThrust) * H.cruise
-  c.heat = clamp(c.heat + (heating - cooling(c.pos.y) * (0.25 + c.heat)) * dt, 0, 1)
+  c.heat = clamp(c.heat + (heating - (cooling(c.pos.y) * mods.cool + mods.coolDeep) * (0.25 + c.heat)) * dt, 0, 1)
   if (sandbox) {
     c.heat = Math.min(c.heat, 0.5)
     c.hull = 1
@@ -138,6 +140,6 @@ export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, san
   if (c.heat >= 1) c.overheated = true
   let hurt = 0
   if (c.heat > 0.97) hurt += H.overheatDamage
-  if (c.pos.y < H.crushDepth) hurt += H.crushRate * (1 + (H.crushDepth - c.pos.y) / 1500)
+  if (c.pos.y < mods.crush) hurt += H.crushRate * (1 + (mods.crush - c.pos.y) / 1500)
   c.hull = clamp(c.hull + (hurt > 0 ? -hurt : H.repair) * dt, 0, 1)
 }

@@ -81,7 +81,7 @@ vec3 sky(vec3 d, float y) {
   vec3 below = hazeColor(d, min(y, 0.) - 2600. * smoothstep(0., -.5, e));
   c = mix(c, below, smoothstep(.012, -.05, e));
   float deep = 1. - smoothstep(-2600., 300., y);
-  vec3 m = hazeColor(d, y) * (1. + max(e, 0.) * .9);
+  vec3 m = hazeColor(d, y - 3200. * smoothstep(0., -.24, e)) * (1. + max(e, 0.) * .9);
   return mix(c, m, deep);
 }
 

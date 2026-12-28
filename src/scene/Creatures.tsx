@@ -13,7 +13,7 @@ function giantMaterial(tint: string, dark = 0, shape = 0) {
     glslVersion: GLSL3, vertexShader: giantVertex, fragmentShader: giantFragment, side: DoubleSide,
     uniforms: {
       ...air, uNoise: { value: noiseTexture() }, uClock: { value: 0 }, uGlow: { value: 0.5 }, uEye: { value: 1 }, uSang: { value: -1 }, uCalm: { value: 0.5 },
-      uAlarm: { value: 0 }, uFurl: { value: 0 }, uDark: { value: dark }, uShape: { value: shape }, uLook: { value: new Vector3(0, 0, -1) }, uCraft: craftUniform,
+      uAlarm: { value: 0 }, uFurl: { value: 0 }, uPale: { value: 0 }, uDark: { value: dark }, uShape: { value: shape }, uLook: { value: new Vector3(0, 0, -1) }, uCraft: craftUniform,
       uGlowTint: { value: linear(tint) }, uScale: { value: 1 }, uTurn: { value: new Matrix3() },
     },
   })
@@ -31,7 +31,9 @@ function Giants() {
       const u = materials[i].uniforms
       u.uClock.value = sim.time + g.phase
       u.uGlow.value = g.glow; u.uEye.value = g.eye; u.uSang.value = g.sang; u.uCalm.value = g.awake && g.roll === 0 ? g.mood : 0
-      u.uFurl.value = Math.min(1, g.roll / 1.8)
+      const asleep = Math.min(1, g.roll / 2.2)
+      u.uFurl.value = asleep * asleep * (3 - 2 * asleep)
+      u.uPale.value = g.roll > 0 ? 0.85 * u.uFurl.value : 0
       u.uAlarm.value = Math.max(0, 0.32 - g.mood) * 3
       u.uLook.value.copy(g.look); u.uScale.value = g.scale
       u.uTurn.value.setFromMatrix4(turn.makeRotationFromQuaternion(g.quat))
@@ -78,9 +80,9 @@ function Drifters() {
   const { geometry, material, life } = useMemo(() => {
     const bell = new LatheGeometry([[0, 1], [0.36, 0.95], [0.68, 0.74], [0.9, 0.4], [0.98, 0.05], [0.86, -0.24], [0.6, -0.36], [0.46, -0.3], [0.3, -0.12], [0, 0]].map(([x, y]) => new Vector2(x, y)), 42)
     const parts: BufferGeometry[] = [bell]
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2, long = 1.3 + (i % 3) * 0.7
-      const t = new LatheGeometry(Array.from({ length: 13 }, (_, k) => new Vector2(0.045 * (1 - k / 13) + 0.006, -0.35 - (k / 12) * long)), 5)
+    for (let i = 0; i < 13; i++) {
+      const a = (i / 13) * Math.PI * 2, long = 1.3 + (i % 3) * 0.7
+      const t = new LatheGeometry(Array.from({ length: 25 }, (_, k) => new Vector2(0.02 * (1 - k / 25) + 0.003, -0.3 - (k / 24) * long)), 7)
       t.translate(Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55)
       parts.push(t)
     }

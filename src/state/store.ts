@@ -1,17 +1,18 @@
 import { create } from 'zustand'
+import type { Fitted } from '../game/upgrades.ts'
 import type { Quality } from '../config/tuning.ts'
 
 export type Device = 'pad' | 'keys' | 'touch'
 export type Screen = 'title' | 'fly' | 'pause' | 'guide'
 export type Hud = {
   speed: number; height: number; layer: string; heat: number; hull: number; overheated: boolean
-  stall: boolean; mood: number | null; moodWord: string; canLand: boolean; docked: boolean; rising: number
+  stall: boolean; mood: number | null; moodWord: string; canLand: boolean; crushing: boolean; docked: boolean; rising: number
 }
 export type Toast = { id: number; title: string; text?: string; insight?: number }
 export type Photo = { id: number; src: string; caption: string }
 
 const key = 'jupiter-skies'
-type Saved = { quality: Quality; invert: boolean; volume: number; assist: boolean; sandbox: boolean; found: string[]; goal: number; rumble: boolean }
+type Saved = { quality: Quality; invert: boolean; volume: number; assist: boolean; sandbox: boolean; found: string[]; fitted: Fitted; goal: number; rumble: boolean }
 function load(): Partial<Saved> {
   try {
     return JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Saved>
@@ -32,6 +33,7 @@ export type Game = {
   sandbox: boolean
   rumble: boolean
   found: string[]
+  fitted: Fitted
   goal: number
   hud: Hud
   toasts: Toast[]
@@ -51,8 +53,9 @@ export const useGame = create<Game>((set) => ({
   sandbox: saved.sandbox ?? false,
   rumble: saved.rumble ?? true,
   found: saved.found ?? [],
+  fitted: saved.fitted ?? {},
   goal: saved.goal ?? 0,
-  hud: { speed: 150, height: 700, layer: 'Cloud tops', heat: 0, hull: 1, overheated: false, stall: false, mood: null, moodWord: '', canLand: false, docked: false, rising: 0 },
+  hud: { speed: 150, height: 700, layer: 'Cloud tops', heat: 0, hull: 1, overheated: false, stall: false, mood: null, moodWord: '', canLand: false, crushing: false, docked: false, rising: 0 },
   toasts: [],
   photos: [],
   marker: null,
@@ -66,9 +69,9 @@ export const useGame = create<Game>((set) => ({
 
 useGame.subscribe((s, was) => {
   if (s.quality === was.quality && s.invert === was.invert && s.volume === was.volume && s.assist === was.assist
-    && s.sandbox === was.sandbox && s.rumble === was.rumble && s.found === was.found && s.goal === was.goal) return
+    && s.sandbox === was.sandbox && s.rumble === was.rumble && s.found === was.found && s.fitted === was.fitted && s.goal === was.goal) return
   try {
-    const { quality, invert, volume, assist, sandbox, found, goal, rumble } = s
-    localStorage.setItem(key, JSON.stringify({ quality, invert, volume, assist, sandbox, found, goal, rumble } satisfies Saved))
+    const { quality, invert, volume, assist, sandbox, found, fitted, goal, rumble } = s
+    localStorage.setItem(key, JSON.stringify({ quality, invert, volume, assist, sandbox, found, fitted, goal, rumble } satisfies Saved))
   } catch { /* private browsing: play without saving */ }
 })

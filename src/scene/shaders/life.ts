@@ -13,6 +13,8 @@ void main() {
   float swim = sin(uClock * .42 - p.z * .0021) * 24. * (.25 + 2.4 * u * u);
   if (aKind.x > .5 && aKind.x < 1.5) {
     float s = aKind.y;
+    // Asleep, the fins are wrapped in against the body.
+    p.x = mix(p.x, sign(p.x) * min(abs(p.x), 420. - 120. * abs(aKind.z - .4)), uFurl * .92);
     float beat = uClock * (.36 + uAlarm * .3) - s * 2.3 - aKind.z * 5.;
     p.y += sin(beat) * s * s * 330. + sin(beat * .5) * s * 26.;
     n = normalize(n + vec3(-aKind.w * cos(beat) * s * .35, 0., 0.));
@@ -44,7 +46,7 @@ in vec3 vLocal; in vec3 vWorld; in vec3 vN; in vec3 vObjN; in vec4 vKind;
 out vec4 outColor;
 uniform sampler3D uNoise;
 uniform float uClock; uniform float uGlow; uniform float uEye; uniform float uSang; uniform float uCalm; uniform float uDark; uniform float uShape;
-uniform mat3 uTurn; uniform vec3 uLook; uniform vec3 uCraft; uniform vec3 uGlowTint; uniform float uScale;
+uniform mat3 uTurn; uniform float uPale; uniform vec3 uLook; uniform vec3 uCraft; uniform vec3 uGlowTint; uniform float uScale;
 ${airGLSL}
 
 float bumpAt(vec3 p, float far) {
@@ -95,6 +97,9 @@ void main() {
   if (garden) col = mix(vec3(.22, .24, .19), vKind.w > .5 ? vec3(.46, .13, .15) : vec3(.18, .34, .24), vKind.y);
   // Dark cousins in the deep share the shape and nothing else.
   col = mix(col, vec3(.035, .045, .06) * (.6 + h), uDark);
+
+  // Asleep, she has the color of the clouds round her.
+  col = mix(col, vec3(1.05, .93, .78) * (.72 + .5 * h), uPale);
 
   float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y);
   float nl = dot(N, uKey);
@@ -207,7 +212,7 @@ void main() {
   col = mix(col, vec3(.70, .62, .86), fract(vLife.x * 3.7) * .5);
   float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y), nl = dot(N, uKey);
   float back = pow(clamp(dot(-V, uKey), 0., 1.), 2.5);
-  vec3 c = col * (uKeyColor * (clamp(nl * .6 + .4, 0., 1.) * .26 + back * .38) * sunD + uAmbient * (.7 + .3 * N.y) * skyD + murk(vWorld.y));
+  vec3 c = col * (uKeyColor * (clamp(nl * .7 + .3, 0., 1.) * .15 + back * .24) * sunD + uAmbient * (.5 + .3 * N.y) * skyD + murk(vWorld.y));
   float rim = pow(1. - abs(dot(N, V)), 2.2);
   c += (uHorizon * skyD + uKeyColor * .12 * sunD) * rim * .5;
   float need = clamp(1.2 - uDay * .85 + (1. - sunD), .3, 1.5);

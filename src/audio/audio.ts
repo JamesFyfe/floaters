@@ -16,6 +16,9 @@ class GameAudio {
   private chordAt = 0
   private chord = 0
 
+  /** A controller press does not count as permission to play sound, so ask for one click or key. */
+  get muted() { return !!this.ctx && this.ctx.state === 'suspended' }
+
   start() {
     if (this.ctx) { void this.ctx.resume(); return }
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext

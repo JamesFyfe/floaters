@@ -33,9 +33,9 @@ export function Hud() {
       <div className="centre">
         {hud.overheated ? <p className="warn">Engine too hot. Climb to cool it.</p>
           : hud.stall ? <p className="warn">Too slow. Dive to get your wings back.</p>
-          : hud.height < -8000 ? <p className="warn">The hull can’t take this for long. Climb.</p>
+          : hud.crushing ? <p className="warn">The hull can’t take this for long. Climb.</p>
           : hud.canLand ? <p className="ask"><kbd>{p.land}</kbd> Land on her back</p>
-          : hud.docked ? <p className="ask"><kbd>{p.land}</kbd> Launch <kbd>{p.guide}</kbd> Field guide</p> : null}
+          : hud.docked ? <p className="ask"><kbd>{p.land}</kbd> Launch <kbd>{p.guide}</kbd> Guide and upgrades</p> : null}
       </div>
 
       <footer>

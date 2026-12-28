@@ -1,20 +1,39 @@
 import { useEffect, useRef } from 'react'
 import { allEntries, guide } from '../game/guide.ts'
+import { sim } from '../game/sim.ts'
+import { insightLeft, nextLevel, upgrades } from '../game/upgrades.ts'
 import { prompts } from '../game/input.ts'
 import { useGame } from '../state/store.ts'
 
 export function FieldGuide() {
-  const { found, photos, device, set } = useGame()
+  const { found, fitted, photos, device, set } = useGame()
   const back = useRef<HTMLButtonElement>(null)
   useEffect(() => back.current?.focus(), [])
-  const insight = allEntries.filter((e) => found.includes(e.id)).reduce((n, e) => n + e.insight, 0)
+  const insight = insightLeft(found, fitted)
+  const parked = !!sim.dock
   return (
     <div className="sheet" data-menu>
       <header>
         <h1>Field guide</h1>
-        <p>{found.length} of {allEntries.length} pages, {insight} Insight</p>
+        <p>{found.length} of {allEntries.length} pages, {insight} Insight to spend</p>
         <button ref={back} onClick={() => set({ screen: 'fly' })}>Back to flying <kbd>{prompts[device].guide}</kbd></button>
       </header>
+      <section className="shop">
+        <h2>Upgrades</h2>
+        {!parked && <p>Land on a Giant to fit these.</p>}
+        <div>
+          {upgrades.map((u) => {
+            const next = nextLevel(u, fitted), level = fitted[u.id] ?? 0
+            return (
+              <button key={u.id} disabled={!parked || !next || next.cost > insight} onClick={() => { if (next) { set({ fitted: { ...fitted, [u.id]: level + 1 } }); sim.sounds.push({ kind: 'dock' }) } }}>
+                <b>{u.name}<em>{next ? next.cost : 'Fitted'}</em></b>
+                <span>{next ? next.text : u.levels[u.levels.length - 1].text}</span>
+                <i>{u.levels.map((_, i) => <s key={i} className={i < level ? 'on' : ''} />)}</i>
+              </button>
+            )
+          })}
+        </div>
+      </section>
       <div className="species">
         {guide.map((s) => {
           const known = s.entries.some((e) => found.includes(e.id))

@@ -41,7 +41,8 @@ export const heatTuning = {
   /** Heat shed per second in cold high air and in deep air. */
   coolHigh: 0.13,
   coolDeep: 0.012,
-  crushDepth: -8000,
+  /** As built. Each hull upgrade adds 2 km. */
+  crushDepth: -5800,
   crushRate: 0.035,
   overheatDamage: 0.03,
   repair: 0.02,

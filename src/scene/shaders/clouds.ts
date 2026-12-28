@@ -112,6 +112,7 @@ void main() {
       light += vec3(.75, .85, 1.25) * uFlash.w * exp(-length(fl) / 900.) * 7.;
       vec3 lit = col * light;
       float hz = hazeAmount(t, uCam.y, p.y);
+      hz = max(hz, smoothstep(-6100., -7300., p.y) * .94);
       lit = mix(lit, hazeColor(dir, mix(uCam.y, p.y, .6)), hz);
       float a = 1. - exp(-d * ext * ds);
       S += T * a * lit;

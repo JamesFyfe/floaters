@@ -94,6 +94,8 @@ export function Director() {
         const m = Math.max(Math.abs(x) / 0.86, Math.abs(y) / 0.8)
         const off = behind || m > 1
         if (off) { x /= m; y /= m }
+        // Keep clear of the goal text at the top.
+        y = Math.min(y, 0.55)
         g.set({ marker: far > 500 ? { x, y, on: !off, far, behind } : null })
       }
     }
