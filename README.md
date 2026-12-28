@@ -32,6 +32,10 @@ The PS5 controller is the main one. Connect it, open the page and press any butt
 
 Phones and tablets get an on-screen stick and buttons.
 
+## Upgrades
+
+Finding things fills the field guide and earns Insight. Land on a Giant and open the guide to spend it on a stronger hull, engine cooling, boost, longer wings or a deeper voice. The hull opens the storm layer and the dark below it.
+
 ## Where things are
 
 | Path | Holds |
@@ -41,6 +45,7 @@ Phones and tablets get an on-screen stick and buttons.
 | `src/game/sim.ts` | The world each frame: creatures, moods, landing, discoveries, goals |
 | `src/game/sky.ts`, `noise.ts` | The cloud map, rising air and light through the day. The shader and the rules share them |
 | `src/game/guide.ts` | Field guide text and the opening's goals |
+| `src/game/upgrades.ts` | Upgrades, their prices and what they change |
 | `src/game/input.ts` | Controller, keyboard, mouse and touch |
 | `src/scene/Pipeline.tsx` | How a frame is drawn: creatures, then clouds, then the finished picture, then the aircraft |
 | `src/scene/shaders/` | Clouds, sky, creatures |
