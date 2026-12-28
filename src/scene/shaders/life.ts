@@ -69,14 +69,16 @@ void main() {
   float around = atan(vObjN.y, abs(vObjN.x) + 1e-4);
   float belly = smoothstep(.05, -.55, vObjN.y);
   float pleat = body ? sin(atan(L.y, abs(L.x)) * 46. + sin(L.z * .004) * 1.4) * belly * smoothstep(700., -900., L.z) : 0.;
-  float veins = fin ? pow(1. - abs(sin(vKind.y * 9. + L.z * .008 + h * 1.4)), 7.) : 0.;
+  // Ribs fan out along each fin and fork toward its edge.
+  float ribs = (L.z * .021 + vKind.y * 5.) + h * .7;
+  float veins = fin ? max(pow(1. - abs(sin(ribs)), 9.), pow(1. - abs(sin(ribs * 2.03 + 1.)), 12.) * smoothstep(.25, .7, vKind.y)) : 0.;
   // Relief: the slope of the noise across the skin, taken in her own frame so it never shimmers.
   if (!garden && !tendril) {
     vec3 On = normalize(vObjN);
     vec3 t1 = normalize(cross(On, abs(On.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.))), t2 = cross(On, t1);
     float e = mix(1.6, 14., smoothstep(200., 3000., far));
     float gx = (bumpAt(L + t1 * e, far) - h) / e, gy = (bumpAt(L + t2 * e, far) - h) / e;
-    float strength = mix(9., 30., smoothstep(200., 3000., far));
+    float strength = mix(5.5, 30., smoothstep(200., 3000., far));
     vec3 slope = (t1 * gx + t2 * gy) * strength;
     float s = atan(L.y, abs(L.x));
     slope += cross(On, vec3(0., 0., 1.)) * sign(L.x) * cos(s * 46. + sin(L.z * .004) * 1.4) * belly * (body ? smoothstep(700., -900., L.z) : 0.) * .32;
@@ -84,17 +86,28 @@ void main() {
   }
   h += pleat * .10 - veins * .06;
 
-  vec3 back = vec3(.40, .23, .16), flank = vec3(.38, .125, .07), under = vec3(.78, .63, .48), dark = vec3(.085, .04, .045);
+  vec3 back = vec3(.105, .085, .215), flank = vec3(.25, .075, .17), under = vec3(.92, .70, .60), dark = vec3(.030, .028, .085);
   vec3 col = mix(flank, back, smoothstep(.1, .85, vObjN.y));
   col = mix(col, under, belly * .85);
   float mottle = texture(uNoise, L / vec3(560., 420., 1500.)).r;
   col = mix(col, dark, smoothstep(.46, .70, mottle) * .75 * (1. - belly));
+  // Pale rosettes along the back, like a whale shark's, larger toward the middle.
+  if (body) {
+    vec2 g = vec2(L.z / 74., atan(L.y, abs(L.x)) * 8.5);
+    g.x += .5 * mod(floor(g.y), 2.);
+    float rand = fract(sin(dot(floor(g), vec2(12.99, 78.23))) * 43758.5);
+    float r0 = length(fract(g) - .5 - (rand - .5) * .3);
+    float spot = smoothstep(.12 + .20 * rand, .06 + .16 * rand, r0) * (.35 + .65 * rand);
+    col = mix(col, vec3(.70, .56, .74), spot * .62 * smoothstep(-.05, .45, vObjN.y));
+    // A soft lighter edge where dark back meets pale belly.
+    col = mix(col, vec3(.86, .34, .30), exp(-pow((vObjN.y + .22) * 5.5, 2.)) * .55);
+  }
   float bands = sin(L.z * .013 + mottle * 6.) * .5 + .5;
   col = mix(col, col * vec3(.80, .66, .58), bands * .35 * (1. - belly));
-  col *= .62 + .55 * h;
-  if (fin) { col = mix(col, vec3(.62, .22, .11), .45 + .4 * vKind.y); col = mix(col, dark, veins * .35); }
+  col *= mix(.80, .62, smoothstep(150., 1200., far)) + mix(.30, .55, smoothstep(150., 1200., far)) * h;
+  if (fin) { col = mix(mix(col, vec3(.24, .07, .15), .7), vec3(.92, .33, .17), smoothstep(.05, .85, vKind.y)); col = mix(col, vec3(.10, .03, .11), veins * .7); }
   if (tendril) col = mix(vec3(.80, .55, .42), vec3(.95, .78, .62), vKind.y);
-  if (garden) col = mix(vec3(.22, .24, .19), vKind.w > .5 ? vec3(.46, .13, .15) : vec3(.18, .34, .24), vKind.y);
+  if (garden) col = mix(vec3(.10, .10, .12), vKind.w > .5 ? vec3(.62, .10, .12) : vec3(.07, .30, .26), vKind.y);
   // Dark cousins in the deep share the shape and nothing else.
   col = mix(col, vec3(.035, .045, .06) * (.6 + h), uDark);
 
@@ -104,14 +117,14 @@ void main() {
   float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y);
   float nl = dot(N, uKey);
   float wrap = clamp((nl + .22) / 1.22, 0., 1.);
-  float thru = clamp(-nl, 0., 1.) * (fin ? .55 : garden ? .16 : .05) + pow(clamp(dot(-V, uKey), 0., 1.), 4.) * (fin ? .5 : .10);
+  float thru = clamp(-nl, 0., 1.) * (fin ? .8 * (1. - veins * .6) : garden ? .16 : .05) + pow(clamp(dot(-V, uKey), 0., 1.), 4.) * (fin ? .8 : .10);
   // Her own body shades the belly, and the aircraft leaves a shadow of its own.
   float shade = body ? mix(1., smoothstep(-.35, .25, dot(normalize(vN), uKey)), .8) : 1.;
   vec3 toCraft = uCraft - vWorld;
   float along = dot(toCraft, uKey);
   float miss = length(toCraft - uKey * along);
   float shadow = along > 0. ? 1. - .75 * smoothstep(9. + along * .012, 3., miss) * smoothstep(900., 200., along) : 1.;
-  vec3 light = uKeyColor * wrap * shade * shadow * sunD * .185;
+  vec3 light = uKeyColor * wrap * shade * shadow * sunD * .235;
   light += uKeyColor * vec3(1., .46, .24) * thru * sunD * .20;
   float ao = garden ? .45 + .55 * vKind.y : .55 + .6 * h;
   light += (uAmbient * (.46 + .34 * N.y) + uHorizon * vec3(1., .8, .62) * .12 * (1. - N.y)) * skyD * ao;
@@ -119,9 +132,9 @@ void main() {
   vec3 fl = uFlash.xyz - (vWorld - cameraPosition) ;
   vec3 c = col * light;
   float fres = pow(1. - clamp(dot(N, V), 0., 1.), 4.);
-  c += (uHorizon * .22 * skyD + uKeyColor * .05 * wrap * sunD) * fres * (1. - uDark);
+  c += (uHorizon * .34 * skyD + uKeyColor * .07 * wrap * sunD) * fres * (1. - uDark);
   vec3 half_ = normalize(V + uKey);
-  c += uKeyColor * pow(clamp(dot(N, half_), 0., 1.), 42.) * .035 * sunD * shade;
+  c += uKeyColor * pow(clamp(dot(N, half_), 0., 1.), 34.) * .06 * sunD * shade;
 
   // Living light: rows down the flank, brighter in the dark, running nose to tail when she sings.
   float need = clamp(1.15 - uDay * .85 + (1. - sunD) * .9, .25, 1.4);
@@ -208,11 +221,11 @@ void main() {
   vec3 V = normalize(cameraPosition - vWorld), N = normalize(vN);
   if (dot(N, V) < 0.) N = -N;
   float gore = pow(abs(sin(atan(vL.z, vL.x) * 7.)), 6.);
-  vec3 col = mix(vec3(.86, .52, .36), vec3(.66, .20, .16), smoothstep(.1, 1., vL.y) * .7 + gore * .25);
+  vec3 col = mix(vec3(.80, .40, .28), vec3(.58, .12, .14), smoothstep(.1, 1., vL.y) * .7 + gore * .25);
   col = mix(col, vec3(.70, .62, .86), fract(vLife.x * 3.7) * .5);
   float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y), nl = dot(N, uKey);
   float back = pow(clamp(dot(-V, uKey), 0., 1.), 2.5);
-  vec3 c = col * (uKeyColor * (clamp(nl * .7 + .3, 0., 1.) * .15 + back * .24) * sunD + uAmbient * (.5 + .3 * N.y) * skyD + murk(vWorld.y));
+  vec3 c = col * (uKeyColor * (clamp(nl * .7 + .3, 0., 1.) * .15 + back * .30) * sunD + uAmbient * (.36 + .26 * N.y) * skyD + murk(vWorld.y));
   float rim = pow(1. - abs(dot(N, V)), 2.2);
   c += (uHorizon * skyD + uKeyColor * .12 * sunD) * rim * .5;
   float need = clamp(1.2 - uDay * .85 + (1. - sunD), .3, 1.5);

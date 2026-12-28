@@ -77,14 +77,20 @@ export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, san
     if (q > 0) q *= clamp((T.maxPitch - pitch) * 3, 0, 1)
     else q *= clamp((T.maxPitch + pitch) * 3, 0, 1)
     // The nose follows the pilot's idea of up, not the banked wing's.
-    const turn = (T.gravity * Math.tan(clamp(bank, -1.25, 1.25)) * T.turnBoost) / Math.max(v, 90) + u.yaw * 0.35
+    const turn = (T.gravity * Math.tan(clamp(bank, -1.25, 1.25)) * T.turnBoost) / Math.max(v, 90) + u.yaw * T.yawRate
     inv.copy(c.quat).invert()
     want.set(0, -turn * clamp(level * 1.4, 0, 1), 0).applyQuaternion(inv)
     spin.x = q * Math.cos(bank) + want.x
     spin.y = q * Math.sin(bank) + want.y
     spin.z += want.z
   } else {
-    spin.set(u.pitch * T.pitchRate * 1.3, -u.yaw * 0.7, -u.roll * T.rollRate)
+    // Free: nothing stops a loop or a roll. A bank still turns the aircraft, and with
+    // the stick let go it drifts back to level.
+    const flat = Math.cos(pitch), idle = Math.max(0, 1 - Math.hypot(u.pitch, u.roll) * 4)
+    const turn = T.gravity * Math.sin(bank) * Math.max(0, Math.cos(bank)) * 2 * T.turnBoost / Math.max(v, 90)
+    inv.copy(c.quat).invert()
+    want.set(0, -turn * flat * flat, 0).applyQuaternion(inv)
+    spin.set(u.pitch * T.freePitch + want.x, -u.yaw * T.yawRate + want.y, -u.roll * T.freeRoll + want.z + clamp(bank, -1, 1) * T.freeLevel * idle * flat)
   }
   spin.multiplyScalar(bite)
   c.rates.lerp(spin, 1 - Math.exp(-dt * 5.5))
@@ -101,7 +107,8 @@ export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, san
   acc.y += T.gravity
   acc.addScaledVector(dir, -acc.dot(dir))
   const need = acc.length()
-  const most = rho * v * v * mix(T.liftSpread * mods.lift, T.liftFolded, c.fold)
+  const pull = u.assist ? 1 : mix(1, T.freeLift, Math.abs(u.pitch))
+  const most = pull * rho * v * v * mix(T.liftSpread * mods.lift, T.liftFolded, c.fold)
   c.load = need / Math.max(1, most)
   if (need > most) acc.multiplyScalar(most / need)
   const lift = Math.min(need, most)

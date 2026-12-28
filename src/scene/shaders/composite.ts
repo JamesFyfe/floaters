@@ -3,6 +3,7 @@ import { airGLSL, rayGLSL } from './common.ts'
 /** Puts sky, creatures and clouds together, then finishes the picture. */
 export const compositeFragment = /* glsl */ `
 precision highp float;
+precision highp sampler3D;
 in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D uScene;
@@ -17,6 +18,8 @@ uniform vec3 uMoonTint[4];
 uniform float uFade;
 uniform float uHot;
 uniform float uSpeed;
+uniform sampler3D uNoise;
+uniform vec3 uSunAt;   // the sun on the screen, and how much of its light to scatter
 ${airGLSL}
 ${rayGLSL}
 
@@ -49,6 +52,17 @@ vec3 sky(vec3 d, float y) {
   float up = smoothstep(-.12, .02, uSunDir.y);
   c += sunTint * up * (pow(mu, 9.) * .30 + pow(mu, 90.) * .45 + pow(mu, 900.) * 1.1);
   c += sunTint * up * smoothstep(.99990, .99996, mu) * 60.;
+  // High thin ice cloud, combed out by the wind.
+  if (e > .015) {
+    vec2 q = (uCam.xz + d.xz / (e + .07) * 9000.) / 64000.;
+    float w0 = texture(uNoise, vec3(q * 1.6, .11)).r;
+    q += vec2(w0 - .5, sin(q.x * 7. + w0 * 5.) * .10);
+    float w1 = texture(uNoise, vec3(q * vec2(1.5, 3.2), .30 + uTime * .0006)).r;
+    float w2 = texture(uNoise, vec3(q * vec2(5., 21.) + w1 * .9, .62)).r;
+    float wisp = smoothstep(.54, 1.0, w1 * .66 + w2 * .30 + (w0 - .5) * .55) * smoothstep(.015, .16, e) * (1. - .55 * smoothstep(.5, 1., e));
+    vec3 lit = uHorizon * .85 + uKeyColor * (.045 + .16 * pow(mu, 5.));
+    c = mix(c, lit, wisp * .62);
+  }
   // Night
   float night = 1. - uDay;
   float clear = smoothstep(-.02, .25, e) * max(night, thin * .35);
@@ -120,12 +134,29 @@ void main() {
   }
   vec4 cl = cloudsAt(vUv, dist);
   col = col * cl.a + cl.rgb;
+  // Light spills round the clouds from the sun.
+  if (uSunAt.z > 0.) {
+    vec2 to = uSunAt.xy - vUv;
+    float open = 0., n0 = h21(gl_FragCoord.xy + fract(uTime) * 17.);
+    for (int i = 0; i < 14; i++) {
+      vec2 s = vUv + to * ((float(i) + n0) / 14.);
+      vec2 in_ = step(vec2(0.), s) * step(s, vec2(1.));
+      open += texture(uClouds, s).a * mix(1., step(1., texture(uSceneDepth, s).r), in_.x * in_.y) ;
+    }
+    open /= 14.;
+    float near = exp(-length(to * vec2(uTan.x / uTan.y, 1.)) * 2.1);
+    col += uKeyColor * open * open * near * uSunAt.z * .11;
+  }
   col += texture(uBloom, vUv).rgb * .6;
   vec2 q = vUv - .5;
   col *= 1. - dot(q, q) * (.42 + uSpeed * .5);
   col += vec3(1., .25, .05) * uHot * dot(q, q) * .5;
   col = film(col);
   col = pow(col, vec3(1. / 2.2));
+  // Grade: deeper shadows, a little more colour.
+  col = mix(col, col * col * (3. - 2. * col), .34);
+  float grey = dot(col, vec3(.3, .55, .15));
+  col = max(vec3(0.), mix(vec3(grey), col, 1.14));
   col += (h21(gl_FragCoord.xy + fract(uTime) * 61.) - .5) * .014;
   outColor = vec4(col * uFade, 1.);
 }

@@ -59,9 +59,10 @@ float density(vec3 p, float lod, bool fine) {
   if (d > 0. && fine) {
     float e = textureLod(uNoise, p / 1000. + vec3(0., uTime * .004, 0.), lod).g;
     float e2 = textureLod(uNoise, p / 4000. + vec3(.5), lod).g;
-    d = max(0., d - (e * .20 + e2 * .13) * (1. - d) * 1.1);
+    float e3 = textureLod(uNoise, p / 330. + vec3(.2, uTime * .009, .6), lod).g;
+    d = max(0., d - (e * .24 + e2 * .14 + e3 * .11) * (1. - d) * 1.15);
   }
-  return min(1., d * 2.6);
+  return min(1., d * 3.2);
 }
 
 float phase(float mu) {
@@ -126,9 +127,9 @@ void main() {
       float band = sin(p.y * .006 + length(p.xz - uSpot) * .004 + d * 2.) * .5 + .5;
       col = mix(col, mix(vec3(.56, .11, .05), vec3(.93, .38, .21), band * .75), red * smoothstep(-6000., -3000., p.y));
       float open = skyDepth(p.y);
-      vec3 light = uKeyColor * direct * powder * (ph + .05) * sunDepth(p.y) * 1.32;
+      vec3 light = uKeyColor * direct * powder * (ph + .075) * sunDepth(p.y) * 1.52;
       float up = clamp((p.y + 1500.) / 3800., 0., 1.);
-      light += (uAmbient * mix(.24, .86, up) + uHorizon * .08) * open * mix(1., .72, d);
+      light += (uAmbient * vec3(.86, .94, 1.16) * mix(.17, .70, up) + uHorizon * .06) * open * mix(1., .72, d);
       float deep = smoothstep(-3600., -5600., p.y);
       // Down here the sun is gone, so shape comes from what little falls from straight above.
       float roof = deep > 0. ? exp(-3.2 * density(p + vec3(0., 260., 0.), lod + .5, false)) : 1.;

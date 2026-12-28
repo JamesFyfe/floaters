@@ -34,7 +34,7 @@ export function Pause() {
           </div>
           <label className="slide"><span>Volume</span><input type="range" min={0} max={1} step={0.01} value={s.volume} onChange={(e) => s.set({ volume: Number(e.target.value) })} /></label>
           <Check k="invert" label="Invert pitch: push forward to climb" />
-          <Check k="assist" label="Assisted flight" />
+          <Check k="assist" label="Steady flight: levels itself, no loops or rolls" />
           <Check k="rumble" label="Controller rumble" />
           <h2>Time of day</h2>
           <div className="pick">{times.map(([n, t]) => <button key={n} onClick={() => { sim.tod = t; setLight(t, sim.time); redraw((x) => x + 1) }}>{n}</button>)}</div>
@@ -47,10 +47,11 @@ export function Pause() {
           <table>
             <tbody>
               {([
-                [s.device === 'pad' ? 'Left stick' : s.device === 'keys' ? 'W A S D or arrows' : 'Left thumb', 'Steer. Pull back to climb'],
+                [s.device === 'pad' ? 'Left stick' : s.device === 'keys' ? 'W A S D or arrows' : 'Left thumb', 'Roll and pitch. Hold it over to roll or loop'],
+                ...(p.yaw ? [[p.yaw, 'Yaw left and right']] : []),
                 [p.fold, 'Fold wings: hold to dive'], [p.boost, 'Boost: hold'], [s.device === 'pad' ? 'Right stick' : s.device === 'keys' ? 'Drag the mouse' : p.camera, 'Look around'],
                 [p.photo, 'Take a photo'], [p.call, 'Call to a creature'], [p.land, 'Land and launch'], [p.camera, 'Switch camera'], [p.guide, 'Field guide'],
-                [s.device === 'pad' ? 'L3' : s.device === 'keys' ? 'H' : 'Settings', 'Assisted or manual flight'],
+                [s.device === 'pad' ? 'L3' : s.device === 'keys' ? 'H' : 'Settings', 'Free or steady flight'],
               ] as [string, string][]).map(([k, t], i) => <tr key={i}><td><kbd>{k}</kbd></td><td>{t}</td></tr>)}
             </tbody>
           </table>

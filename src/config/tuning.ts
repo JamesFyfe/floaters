@@ -30,6 +30,14 @@ export const flightTuning = {
   rollRate: 2.6,
   /** Extra turn beyond what the bank alone would give, so turning feels lively. */
   turnBoost: 1.5,
+  yawRate: 0.75,
+  /** Free flight: the stick turns the aircraft directly, all the way round. */
+  freeRoll: 3.6,
+  freePitch: 1.35,
+  /** How gently it comes back to level with the stick let go, per second. */
+  freeLevel: 0.55,
+  /** Extra lift while pulling hard, so loops are tight. */
+  freeLift: 3.4,
   step: 1 / 120,
 } as const
 

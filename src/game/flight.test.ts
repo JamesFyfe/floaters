@@ -61,3 +61,35 @@ test('boosting overheats the engine, which then recovers', () => {
   fly(12, {}, c)
   expect(c.overheated).toBe(false)
 })
+
+/** Turns gone through about one of the aircraft's own axes, and the least speed on the way. */
+function tumble(axis: 'x' | 'z', seconds: number, u: Partial<Controls>) {
+  const c = makeCraft()
+  let turned = 0, slowest = 1e9
+  fly(seconds, { assist: false, ...u }, c, () => { turned += c.rates[axis] * T.step; slowest = Math.min(slowest, c.vel.length()) })
+  return { c, turns: Math.abs(turned) / (Math.PI * 2), slowest }
+}
+test('free flight: holding the stick over barrel rolls without losing much height', () => {
+  const { c, turns } = tumble('z', 4, { roll: 1 })
+  expect(turns).toBeGreaterThan(1.6)
+  expect(Math.abs(c.pos.y)).toBeLessThan(150)
+})
+test('free flight: pulling back loops from cruising speed, both ways', () => {
+  for (const pitch of [1, -1]) {
+    const { turns, slowest } = tumble('x', 6.5, { pitch })
+    expect(turns).toBeGreaterThan(1)
+    expect(slowest).toBeGreaterThan(75)
+  }
+})
+test('free flight: it comes back level when let go, even from upside down', () => {
+  const { c } = tumble('z', 1, { roll: 1 })
+  expect(attitude(c.quat).bank).not.toBeCloseTo(0, 0)
+  fly(12, { assist: false }, c)
+  expect(Math.abs(attitude(c.quat).bank)).toBeLessThan(0.15)
+})
+test('yaw turns the nose left and right in both kinds of flight', () => {
+  for (const assist of [true, false]) {
+    expect(attitude(fly(2, { yaw: 1, assist }).quat).heading).toBeGreaterThan(0.7)
+    expect(attitude(fly(2, { yaw: -1, assist }).quat).heading).toBeLessThan(-0.7)
+  }
+})

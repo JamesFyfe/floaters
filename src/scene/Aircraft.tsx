@@ -30,6 +30,45 @@ function flat(points: [number, number][]) {
   return new ShapeGeometry(new Shape(points.map(([x, y]) => new Vector2(x, y))))
 }
 
+/** Paint, panel lines and a reflection of the sky, drawn from where each point sits on the part. */
+function painted(paint: string) {
+  const m = new MeshStandardMaterial({ color: '#efeae0', roughness: 0.38, metalness: 0.12, side: DoubleSide })
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uZenith: air.uZenith, uHorizon: air.uHorizon, uSkyLit: skyLit })
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;')
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vAt;
+uniform vec3 uZenith; uniform vec3 uHorizon; uniform float uSkyLit;
+float line(float v, float at, float w) { float f = fwidth(v); return (1. - smoothstep(w, w + f, abs(v - at))) * min(1., w * 2. / f); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 orange = vec3(.80, .17, .05), ink = vec3(.035, .035, .05); float seam = 0.; vec3 c = diffuseColor.rgb;
+${paint}
+diffuseColor.rgb = mix(c, c * .45, clamp(seam, 0., 1.) * .8); }`)
+      .replace('#include <opaque_fragment>', `{
+  vec3 up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz, r = reflect(-normalize(vViewPosition), normal);
+  float e = dot(r, up), f = .05 + .55 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 4.);
+  vec3 seen = e > 0. ? mix(uHorizon, uZenith, 1. - exp(-e * 3.5)) : uHorizon * vec3(.85, .66, .48);
+  outgoingLight = mix(outgoingLight, seen * uSkyLit, f);
+}
+#include <opaque_fragment>`)
+  }
+  m.customProgramCacheKey = () => paint
+  return m
+}
+const skyLit = { value: 1 }
+const bodyPaint = `float z = vAt.z;
+c = mix(c, ink, 1. - smoothstep(-4.02, -4., z));
+c = mix(c, orange, smoothstep(.98, 1., z) * (1. - smoothstep(1.7, 1.72, z)));
+c = mix(c, orange, smoothstep(1.86, 1.88, z) * (1. - smoothstep(1.98, 2., z)));
+c = mix(c, ink, smoothstep(3.02, 3.04, z));
+seam = line(z, -2.9, .008) + line(z, -.5, .008) + line(z, 2.5, .008) + line(abs(vAt.x), .52, .006) * step(-2.9, z) * step(z, 2.5);`
+const wingPaint = `float x = abs(vAt.x), z = vAt.z, lead = -1.35 + x * .30 + x * x * .006;
+c = mix(c, orange, smoothstep(5.0, 5.02, x - (z - .5) * .5));
+c = mix(c, vec3(.9, .86, .8), smoothstep(6.3, 6.32, x - (z - .5) * .5) * (1. - smoothstep(6.55, 6.57, x - (z - .5) * .5)));
+c = mix(c, ink, smoothstep(.16, .14, z - lead));
+seam = line(x, 1.5, .008) + line(x, 3.1, .008) + line(z - x * .11, .86, .008) * step(1.5, x) * step(x, 5.);`
+
 const trailPoints = 70
 function makeTrail() {
   const g = new BufferGeometry()
@@ -53,14 +92,17 @@ export function Aircraft() {
     glass.rotateX(Math.PI / 2)
     const fin = flat([[0, 0], [1.6, 0], [2.3, 1.5], [1.75, 1.55]])
     const tail = flat([[0, 0], [1.9, 0.75], [1.95, 1.25], [0, 1.15]])
+    const pod = new LatheGeometry([[0.17, -1.55], [0.25, -1.5], [0.3, -0.9], [0.28, 0.6], [0.2, 1.5], [0.13, 1.52]].map(([x, y]) => new Vector2(x, y)), 18)
+    pod.rotateX(Math.PI / 2)
     const nozzle = new LatheGeometry([[0.34, 0], [0.42, 0.25], [0.36, 0.7]].map(([x, y]) => new Vector2(x, y)), 20)
     nozzle.rotateX(Math.PI / 2)
     const jet = new LatheGeometry([[0, 0], [0.26, 0.02], [0.24, 0.6], [0.14, 2], [0, 4]].map(([x, y]) => new Vector2(x, y)), 14)
     jet.rotateX(Math.PI / 2)
-    return { body, glass, fin, tail, nozzle, jet, wingR: wing(1), wingL: wing(-1), stripe: flat([[4.6, 0.02], [5.5, 0.38], [5.7, 1.05], [4.75, 0.98]]) }
+    return { body, glass, fin, tail, pod, nozzle, jet, wingR: wing(1), wingL: wing(-1) }
   }, [])
   const mats = useMemo(() => ({
     white: new MeshStandardMaterial({ color: '#efeae0', roughness: 0.42, metalness: 0.1, side: DoubleSide }),
+    skin: painted(bodyPaint), wing: painted(wingPaint),
     red: new MeshStandardMaterial({ color: '#d4482a', roughness: 0.5, side: DoubleSide }),
     dark: new MeshStandardMaterial({ color: '#2c2b2e', roughness: 0.5, metalness: 0.5, side: DoubleSide }),
     glass: new MeshStandardMaterial({ color: '#20323f', roughness: 0.08, metalness: 0.7 }),
@@ -108,6 +150,7 @@ export function Aircraft() {
       sky.current.color.setRGB(a.x, a.y, a.z)
       sky.current.groundColor.copy(c.setRGB(h.x * 0.7, h.y * 0.55, h.z * 0.42))
       sky.current.intensity = 1.5 * lit + 0.12
+      skyLit.value = lit
     }
 
     // Vapour from the wing tips when the wings work hard, streaks when folded and fast.
@@ -117,7 +160,7 @@ export function Aircraft() {
       tip.set(wingLong, 0.7, 1.5)
       const x = tip.x * Math.cos(a * sgn) + tip.z * Math.sin(a * sgn), z = -tip.x * Math.sin(a * sgn) + tip.z * Math.cos(a * sgn)
       tip.set(sgn * (0.5 + x), tip.y, z).applyQuaternion(craft.quat).add(craft.pos)
-      const strength = sim.dock ? 0 : Math.min(1, Math.max(0, craft.load - 0.42) * 1.3 + Math.max(0, sim.speed - 230) / 190 + (craft.boosting ? 0.35 : 0))
+      const strength = sim.dock ? 0 : Math.min(1, Math.max(0, craft.load - 0.42) * 1.3 + Math.max(0, sim.speed - 230) / 190 + (craft.boosting ? 0.35 : 0) + Math.max(0, craft.rates.length() - 1) * 0.4)
       if (dt > 0) {
         list.unshift({ p: tip.clone(), a: strength })
         if (list.length > trailPoints) list.pop()
@@ -153,22 +196,26 @@ export function Aircraft() {
         {trails.map((g, i) => <mesh key={i} geometry={g} material={mats.trail} frustumCulled={false} layers={nearLayer} />)}
       </group>
       <group ref={root}>
-        <mesh geometry={parts.body} material={mats.white} />
+        <mesh geometry={parts.body} material={mats.skin} />
         <mesh geometry={parts.glass} material={mats.glass} position={[0, 0.52, -1.7]} scale={[0.92, 0.8, 1]} />
         <mesh geometry={parts.nozzle} material={mats.dark} position={[0, 0, 3.5]} />
         <mesh ref={flame} geometry={parts.jet} material={mats.jet} position={[0, 0, 4]} />
         <mesh position={[0, 0, 3.66]}><circleGeometry args={[0.31, 20]} /><primitive object={mats.core} attach="material" /></mesh>
-        <mesh geometry={parts.fin} material={mats.red} position={[0, 0.45, 1.9]} rotation={[0, -Math.PI / 2, 0]} />
+        {[1, -1].map((s) => (
+          <group key={s}>
+            <group position={[s * 0.36, 0.3, 1.8]} rotation={[0, 0, -s * 0.42]}><mesh geometry={parts.fin} material={mats.red} rotation={[0, -Math.PI / 2, 0]} /></group>
+            <mesh geometry={parts.pod} material={mats.dark} position={[s * 1.75, -0.16, 0.35]} />
+            <mesh position={[s * 1.75, -0.16, 1.88]}><circleGeometry args={[0.13, 14]} /><primitive object={mats.core} attach="material" /></mesh>
+          </group>
+        ))}
         <mesh geometry={parts.tail} material={mats.white} position={[0.35, 0.1, 2.3]} rotation={[Math.PI / 2, 0, 0]} />
         <mesh geometry={parts.tail} material={mats.white} position={[-0.35, 0.1, 2.3]} rotation={[Math.PI / 2, 0, 0]} scale={[-1, 1, 1]} />
         <group ref={right} position={[0.5, 0.08, -0.3]}>
-          <mesh geometry={parts.wingR} material={mats.white} />
-          <mesh geometry={parts.stripe} material={mats.red} position={[0, 0.33, 0]} rotation={[Math.PI / 2, -0.09, 0]} />
+          <mesh geometry={parts.wingR} material={mats.wing} />
           <mesh material={mats.starboard} position={[7.5, 0.72, 1.4]}><sphereGeometry args={[0.09, 8, 8]} /></mesh>
         </group>
         <group ref={left} position={[-0.5, 0.08, -0.3]}>
-          <mesh geometry={parts.wingL} material={mats.white} />
-          <mesh geometry={parts.stripe} material={mats.red} position={[0, 0.33, 0]} rotation={[Math.PI / 2, 0.09, 0]} scale={[-1, 1, 1]} />
+          <mesh geometry={parts.wingL} material={mats.wing} />
           <mesh material={mats.port} position={[-7.5, 0.72, 1.4]}><sphereGeometry args={[0.09, 8, 8]} /></mesh>
         </group>
       </group>

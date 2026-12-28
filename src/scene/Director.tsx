@@ -38,9 +38,10 @@ export function Director() {
       cam.quaternion.slerp(view, 1 - Math.exp(-dt * 14))
       cam.position.copy(v.set(0, 0.6, -4.8).applyQuaternion(craft.quat).add(craft.pos))
     } else {
-      if (g.assist) e.set(a.pitch * 0.86, -a.heading, -a.bank * 0.34, 'YXZ')
-      const want = g.assist ? view.setFromEuler(e) : view.copy(craft.quat)
-      chase.slerp(want, 1 - Math.exp(-dt * (g.assist ? 4.2 : 5)))
+      if (g.assist || title || sim.dock) {
+        e.set(a.pitch * 0.86, -a.heading, -a.bank * 0.34, 'YXZ')
+        chase.slerp(view.setFromEuler(e), 1 - Math.exp(-dt * 4.2))
+      } else followFree(craft.quat, dt)
       const yaw = sim.look.yaw + (title ? 0.75 + Math.sin(sim.time * 0.07) * 0.5 : 0)
       view.copy(chase).multiply(heading.setFromEuler(e.set(sim.look.pitch - (title ? 0.02 : 0), yaw, 0, 'YXZ')))
       const far = (title ? 24 : sim.dock ? 34 : 21) + Math.min(8, sim.speed * 0.014) + (craft.boosting ? 3 : 0)
@@ -103,4 +104,26 @@ export function Director() {
   return null
 }
 const chase = new Quaternion()
+const ahead = new Vector3(), was = new Vector3(), over = new Vector3(), bring = new Quaternion()
+/**
+ * Free flight: the view swings after the nose the shortest way, so it goes right over the top of a loop,
+ * but takes its time with the bank, so a barrel roll is something you see the aircraft do.
+ */
+function followFree(q: Quaternion, dt: number) {
+  ahead.set(0, 0, -1).applyQuaternion(q)
+  was.set(0, 0, -1).applyQuaternion(chase)
+  bring.setFromUnitVectors(was, ahead)
+  chase.premultiply(view.identity().slerp(bring, 1 - Math.exp(-dt * 6))).normalize()
+  over.set(0, 1, 0).applyQuaternion(q)
+  const upright = over.y > -0.15
+  if (upright) over.multiplyScalar(0.35).add(up.set(0, 0.65, 0))
+  // Signed angle from the view's up to the wanted one, about the way the view points.
+  was.set(0, 0, -1).applyQuaternion(chase)
+  back.set(0, 1, 0).applyQuaternion(chase)
+  over.addScaledVector(was, -over.dot(was))
+  if (over.lengthSq() < 0.01) return
+  const turn = Math.atan2(up.crossVectors(back, over).dot(was), back.dot(over))
+  const level = Math.sqrt(Math.max(0, 1 - was.y * was.y))
+  chase.premultiply(bring.setFromAxisAngle(was, turn * (1 - Math.exp(-dt * (upright ? 2.4 * level : 0.5)))))
+}
 let reach = 24

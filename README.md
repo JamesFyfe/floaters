@@ -18,16 +18,17 @@ The PS5 controller is the main one. Connect it, open the page and press any butt
 
 | PS5 | Keyboard and mouse | Does |
 | --- | --- | --- |
-| Left stick | W A S D or arrows | Steer. Pull back to climb (Invert pitch is in the menu) |
+| Left stick | W A S D or arrows | Roll and pitch. Hold it over to barrel roll or loop (Invert pitch is in the menu) |
+| L1, R1 | Q, E | Yaw |
 | L2 | Space | Fold the wings: hold to dive |
 | R2 | Shift | Boost: hold. Heats the engine |
-| Right stick | Drag | Look around. R3 looks ahead again |
-| R1 | P | Photo |
+| Right stick | Drag | Look around |
+| ✕ | P | Photo |
 | △ | F | Call to a creature |
-| ○ | E | Land, launch |
-| L1 | C | Switch camera |
+| ○ | R | Land, launch |
+| R3 | C | Switch camera |
 | □ | G | Field guide |
-| L3 | H | Assisted or manual flight |
+| L3 | H | Free or steady flight. Steady levels itself and can't roll over |
 | Options | Esc | Menu: graphics, time of day, go to a layer, sandbox |
 
 Phones and tablets get an on-screen stick and buttons.

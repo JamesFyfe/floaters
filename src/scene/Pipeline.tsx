@@ -38,7 +38,7 @@ function build() {
   const composite = pass(compositeFragment, {
     ...air, ...ray, uScene: { value: scene.texture }, uSceneDepth: { value: scene.depthTexture }, uClouds: { value: null },
     uCloudDepth: { value: march.textures[1] }, uBloom: { value: bloom[0].texture }, uCloudTexel: { value: new Vector2() },
-    uMoonDir: { value: new Vector3() }, uFade: { value: 1 }, uHot: { value: 0 }, uSpeed: { value: 0 },
+    uMoonDir: { value: new Vector3() }, uNoise: { value: noiseTexture() }, uSunAt: { value: new Vector3() }, uFade: { value: 1 }, uHot: { value: 0 }, uSpeed: { value: 0 },
     uMoons: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
     uMoonTint: { value: [linear('#e8cf7a'), linear('#d9d2c4'), linear('#a99a88'), linear('#7d7064')] },
   })
@@ -63,7 +63,7 @@ const moons = [
   { a: 4.1, tilt: 0.55, r: 0.021, s: 0.9 },
   { a: 5.4, tilt: 0.36, r: 0.013, s: 0.5 },
 ]
-const m4 = new Matrix4(), v3 = new Vector3()
+const m4 = new Matrix4(), v3 = new Vector3(), look = new Vector3()
 
 export function Pipeline() {
   const p = useMemo(build, [])
@@ -140,6 +140,12 @@ export function Pipeline() {
     const c = p.composite.uniforms
     c.uClouds.value = now.texture
     c.uCloudTexel.value.set(1 / p.hw, 1 / p.hh)
+    // Where the sun is on the screen; nothing when it is behind or well out of view.
+    v3.copy(air.uSunDir.value).multiplyScalar(1000).add(pos)
+    const front = v3.clone().sub(pos).dot(look.set(0, 0, -1).applyQuaternion(cam.quaternion)) > 0
+    v3.project(cam)
+    const off = Math.max(Math.abs(v3.x), Math.abs(v3.y))
+    c.uSunAt.value.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5, front ? Math.max(0, 1 - Math.max(0, off - 1) / 0.8) * Math.exp(Math.min(0, pos.y + 500) / 1500) : 0)
     c.uFade.value = sim.fade
     c.uHot.value = Math.max(0, sim.craft.heat - 0.7) * 3
     c.uSpeed.value = Math.max(0, Math.min(1, (sim.speed - 220) / 200))

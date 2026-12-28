@@ -20,6 +20,7 @@ export const guide: Species[] = [
       { id: 'drifter.portrait', title: 'Portrait', hint: 'Photograph one up close.', text: 'A bell of thin skin, pulsing about once every four seconds. They have no eyes that we can find.', insight: 15 },
       { id: 'drifter.song', title: 'Song', hint: 'Call near a group.', text: 'High, quick and out of time with each other, like children told to sing quietly.', insight: 10 },
       { id: 'drifter.formation', title: 'Company', hint: 'Fly gently beside a group until they fly with you.', text: 'They copied every turn. Nothing about that helps them feed. It looks like play.', insight: 25 },
+      { id: 'drifter.trick', title: 'Copycats', hint: 'Do a barrel roll or a loop near a group.', text: 'One after another, they turned over too. Then they waited, as if it was your go again.', insight: 25 },
     ],
   },
   {

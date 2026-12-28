@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix3, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector2, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix3, Matrix4, Mesh, Quaternion, ShaderMaterial, SplineCurve, Vector2, Vector3 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { sim } from '../game/sim.ts'
 import { air, craftUniform, linear, noiseTexture } from './air.ts'
@@ -74,12 +74,12 @@ function Deep() {
   )
 }
 
-const m4 = new Matrix4(), q = new Quaternion(), s = new Vector3(), up = new Vector3(0, 1, 0), v = new Vector3()
+const m4 = new Matrix4(), q = new Quaternion(), tumble = new Quaternion(), s = new Vector3(), up = new Vector3(0, 1, 0), v = new Vector3()
 
 function Drifters() {
   const ref = useRef<InstancedMesh>(null)
   const { geometry, material, life } = useMemo(() => {
-    const bell = new LatheGeometry([[0, 1], [0.36, 0.95], [0.68, 0.74], [0.9, 0.4], [0.98, 0.05], [0.86, -0.24], [0.6, -0.36], [0.46, -0.3], [0.3, -0.12], [0, 0]].map(([x, y]) => new Vector2(x, y)), 42)
+    const bell = new LatheGeometry(new SplineCurve([[0, 1], [0.36, 0.95], [0.68, 0.74], [0.9, 0.4], [0.98, 0.05], [0.86, -0.24], [0.6, -0.36], [0.46, -0.3], [0.3, -0.12], [0, 0]].map(([x, y]) => new Vector2(x, y))).getPoints(44), 72)
     const parts: BufferGeometry[] = [bell]
     for (let i = 0; i < 13; i++) {
       const a = (i / 13) * Math.PI * 2, long = 1.3 + (i % 3) * 0.7
@@ -98,6 +98,7 @@ function Drifters() {
     sim.drifters.forEach((d, i) => {
       v.copy(d.vel).multiplyScalar(0.004).add(up).normalize()
       q.setFromUnitVectors(up, v)
+      if (d.flip > 0 && d.flip < 1) q.premultiply(tumble.setFromAxisAngle(v.copy(d.vel).normalize(), d.flip * d.flip * (3 - 2 * d.flip) * Math.PI * 2))
       ref.current?.setMatrixAt(i, m4.compose(d.pos, q, s.setScalar(d.size)))
       life.setXYZ(i, d.phase, d.size, d.glow)
     })

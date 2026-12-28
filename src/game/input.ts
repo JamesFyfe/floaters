@@ -8,8 +8,8 @@ import { call, landOrLaunch, sim } from './sim.ts'
 const Pad = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 } as const
 
 export const prompts: Record<Device, Record<string, string>> = {
-  pad: { fold: 'L2', boost: 'R2', photo: 'R1', call: '△', land: '○', camera: 'L1', guide: '□', pause: 'Options', accept: '✕' },
-  keys: { fold: 'Space', boost: 'Shift', photo: 'P', call: 'F', land: 'E', camera: 'C', guide: 'G', pause: 'Esc', accept: 'Enter' },
+  pad: { fold: 'L2', boost: 'R2', photo: '✕', call: '△', land: '○', camera: 'R3', yaw: 'L1 and R1', guide: '□', pause: 'Options', accept: '✕' },
+  keys: { fold: 'Space', boost: 'Shift', photo: 'P', call: 'F', land: 'R', camera: 'C', yaw: 'Q and E', guide: 'G', pause: 'Esc', accept: 'Enter' },
   touch: { fold: 'Fold', boost: 'Boost', photo: 'Photo', call: 'Call', land: 'Land', camera: 'View', guide: 'Guide', pause: 'Menu', accept: 'Tap' },
 }
 export const fillPrompts = (text: string, device: Device) => text.replace(/\{(\w+)\}/g, (_, k: string) => prompts[device][k] ?? k)
@@ -29,7 +29,7 @@ export const actions = {
   guide: () => { const g = useGame.getState(); g.set({ screen: g.screen === 'guide' ? 'fly' : 'guide' }) },
   pause: () => { const g = useGame.getState(); if (g.screen !== 'title') g.set({ screen: g.screen === 'fly' ? 'pause' : 'fly' }) },
 }
-const keyActions: Record<string, keyof typeof actions> = { KeyP: 'photo', KeyF: 'call', KeyE: 'land', KeyC: 'camera', KeyG: 'guide', Tab: 'guide', Escape: 'pause' }
+const keyActions: Record<string, keyof typeof actions> = { KeyP: 'photo', KeyF: 'call', KeyR: 'land', KeyC: 'camera', KeyG: 'guide', Tab: 'guide', Escape: 'pause' }
 
 export function listen(target: HTMLElement) {
   const typing = (e: Event) => e.target instanceof HTMLInputElement && e.target.type !== 'range' && e.target.type !== 'checkbox'
@@ -68,7 +68,7 @@ export function listen(target: HTMLElement) {
 export function toggleAssist() {
   const g = useGame.getState()
   g.set({ assist: !g.assist })
-  g.toast({ title: g.assist ? 'Manual flight' : 'Assisted flight', text: g.assist ? 'Loops and rolls are yours. So is keeping level.' : undefined })
+  g.toast({ title: g.assist ? 'Free flight' : 'Steady flight', text: g.assist ? 'Loops and rolls are yours.' : 'It banks and levels itself. No loops or rolls.' })
 }
 
 /** Dead zone, then a curve that is gentle near the middle. */
@@ -80,7 +80,7 @@ export function stick(v: number) {
 }
 
 let was: boolean[] = []
-let smoothX = 0, smoothY = 0, buzzed = 0, repeat = 0
+let smoothX = 0, smoothY = 0, smoothYaw = 0, buzzed = 0, repeat = 0
 const pads = () => {
   try { return navigator.getGamepads?.() ?? [] } catch { return [] }
 }
@@ -96,14 +96,13 @@ export function readInput(dt: number) {
 
   if (pad && g.screen !== 'fly') menuPad(hit, ly, lx, dt)
   else if (pad) {
-    if (hit(Pad.r1)) actions.photo()
+    if (hit(Pad.cross)) actions.photo()
     if (hit(Pad.triangle)) actions.call()
     if (hit(Pad.circle)) actions.land()
-    if (hit(Pad.l1)) actions.camera()
     if (hit(Pad.square) || hit(Pad.create)) actions.guide()
     if (hit(Pad.options)) actions.pause()
     if (hit(Pad.l3)) toggleAssist()
-    if (hit(Pad.r3)) sim.look.yaw = sim.look.pitch = 0
+    if (hit(Pad.r3)) actions.camera()
   }
   was = now
 
@@ -116,7 +115,10 @@ export function readInput(dt: number) {
   // Pulling the stick back lifts the nose, as in an aircraft. Invert swaps it.
   u.pitch = clamp(ly + smoothY + touch.y) * flip
   u.roll = clamp(lx + smoothX + touch.x)
-  u.yaw = k('KeyX') - k('KeyZ')
+  // The shoulder buttons are all or nothing too.
+  const yaw = clamp(k('KeyE') - k('KeyQ') + (now[Pad.r1] ? 1 : 0) - (now[Pad.l1] ? 1 : 0))
+  smoothYaw += (yaw - smoothYaw) * (1 - Math.exp(-dt * 6))
+  u.yaw = smoothYaw
   u.fold = keys.has('Space') || touch.fold || (pad?.buttons[Pad.l2]?.value ?? 0) > 0.25
   u.boost = keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.boost || (pad?.buttons[Pad.r2]?.value ?? 0) > 0.25
 

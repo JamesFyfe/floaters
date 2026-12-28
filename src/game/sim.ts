@@ -17,7 +17,10 @@ export type Giant = {
   /** Circles the middle of the Red Spot this far out. 0 while still on the way there. */
   orbit: number
 }
-export type Drifter = { pos: Vector3; vel: Vector3; size: number; phase: number; slot: Vector3; bored: number; joined: number; home: number; glow: number }
+export type Drifter = { pos: Vector3; vel: Vector3; size: number; phase: number; slot: Vector3; bored: number; joined: number; home: number; glow: number
+  /** Turning over to copy a trick: 0 to 1, below 0 while waiting for its go. */
+  flip: number
+}
 export type Hunter = { pos: Vector3; vel: Vector3; quat: Quaternion; phase: number; slot: Vector3 }
 export type Lamp = { pos: Vector3; quat: Quaternion; phase: number; scale: number; glow: number }
 export type Sound = 'call' | 'giant' | 'drifter' | 'thunder' | 'shutter' | 'bump' | 'found' | 'dock' | 'launch' | 'groan' | 'hunter'
@@ -68,6 +71,8 @@ export const sim = {
   rising: 0,
   nearest: { d: 1e9, giant: null as Giant | null },
   mods: modsFor({}),
+  /** How far round the present roll and loop have gone, radians. */
+  tricks: { roll: 0, loop: 0, rolls: 0, loops: 0 },
   timers: { formation: 0, ride: 0, wake: 0, lamp: 0, climbFrom: 0, column: 0, soar: 0, answer: 0 },
   answer: null as null | { at: number; who: 'giant' | 'drifter'; giant?: Giant },
   sounds: [] as { kind: Sound; at?: Vector3; power?: number }[],
@@ -84,7 +89,7 @@ oldOne.eye = 0
 for (let i = 0; i < 16; i++) {
   sim.drifters.push({
     pos: V(400 + r() * 1200, 900 + r() * 500, -4500 - r() * 900), vel: V(0, 0, -60), size: 10 + r() * r() * 34, phase: r() * 10,
-    slot: V((i % 2 ? 1 : -1) * (60 + (i % 8) * 18), -34 + r() * 30, -120 + r() * 130), bored: 0, joined: 0, home: i % 4, glow: 0.5,
+    slot: V((i % 2 ? 1 : -1) * (60 + (i % 8) * 18), -34 + r() * 30, -120 + r() * 130), bored: 0, joined: 0, home: i % 4, glow: 0.5, flip: 1,
   })
 }
 for (let i = 0; i < 3; i++) sim.hunters.push({ pos: V(0, -30000, 0), vel: V(0, 0, -150), quat: new Quaternion(), phase: i * 2, slot: V((i - 1) * 90, i === 1 ? 14 : -8, i === 1 ? -150 : -90) })
@@ -233,10 +238,26 @@ function stepDrifters(dt: number) {
     }
     if (dist < d.size + 8) d.vel.addScaledVector(tmp.copy(d.pos).sub(craft.pos).normalize(), 60 * dt * 10)
     d.pos.addScaledVector(d.vel, dt)
+    d.flip = Math.min(1, d.flip + dt * 0.7)
     d.glow += ((d.joined > 0 ? 1 : d.bored > 0 ? 0.1 : 0.45) - d.glow) * dt * 2
   })
   sim.timers.formation = close >= 3 ? sim.timers.formation + dt : Math.max(0, sim.timers.formation - dt)
   if (sim.timers.formation > 10) discover('drifter.formation')
+}
+
+/** Counts full rolls and loops. Drifters nearby copy them. */
+function stepTricks(dt: number) {
+  const { craft, tricks } = sim
+  tricks.roll = Math.abs(craft.rates.z) > 1 ? tricks.roll + craft.rates.z * dt : 0
+  tricks.loop = Math.abs(craft.rates.x) > 0.5 ? tricks.loop + craft.rates.x * dt : 0
+  const rolled = Math.abs(tricks.roll) > Math.PI * 1.9, looped = Math.abs(tricks.loop) > Math.PI * 1.9
+  if (!rolled && !looped) return
+  if (rolled) { tricks.roll = 0; tricks.rolls++ } else { tricks.loop = 0; tricks.loops++ }
+  if ((rolled ? tricks.rolls : tricks.loops) === 1) useGame.getState().toast({ title: rolled ? 'Barrel roll' : 'Loop' })
+  sim.rumble.low = Math.max(sim.rumble.low, 0.5)
+  let seen = 0
+  for (const d of sim.drifters) if (d.flip >= 1 && d.pos.distanceTo(craft.pos) < 800) d.flip = -0.25 - 0.12 * seen++
+  if (seen) { discover('drifter.trick'); sim.answer ??= { at: sim.time + 0.5, who: 'drifter' } }
 }
 
 function stepHunters(dt: number) {
@@ -474,6 +495,7 @@ export function stepSim(frame: number) {
     }
   }
   sim.speed = craft.vel.length()
+  if (flying && !sim.dock) stepTricks(dt)
   stepDrifters(dt)
   stepHunters(dt)
   stepDeep(dt)
@@ -516,7 +538,7 @@ export function stepSim(frame: number) {
     g.set({
       hud: {
         speed: Math.round(sim.speed), height: Math.round(craft.pos.y / 10) * 10, layer: layerAt(craft.pos.y).name, heat: craft.heat, hull: craft.hull,
-        overheated: craft.overheated, stall: craft.load > 1.05 && !sim.dock, ...moods(), canLand: canLand(), crushing: craft.pos.y < sim.mods.crush && !g.sandbox, docked: !!sim.dock && sim.dock.t === 1, rising: sim.rising,
+        overheated: craft.overheated, stall: craft.load > 1.05 && sim.speed < 105 && !sim.dock, ...moods(), canLand: canLand(), crushing: craft.pos.y < sim.mods.crush && !g.sandbox, docked: !!sim.dock && sim.dock.t === 1, rising: sim.rising,
       },
     })
   }

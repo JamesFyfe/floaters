@@ -34,8 +34,12 @@ const scenes = {
   spotwall: { run: `fly(7); sim.tod=.1; sim.craft.pos.set(1500,2600,-24500)` },
   spoteye: { run: `fly(8); sim.tod=.12; sim.craft.pos.set(1500,1500,-33200)` },
   spotnight: { run: `fly(8); sim.tod=.7; sim.craft.pos.set(1500,1500,-33200); sim.giants.forEach((g,i)=>{g.sang=i*.6;g.mood=1})` },
+  plane: { run: `fly(9); sim.tod=.1; setInterval(()=>{sim.look.yaw=.75; sim.look.pitch=-.3},5)` },
+  roll2: { run: `fly(9); sim.tod=.12; game.getState().set({assist:false}); window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyD'}))` },
+  loop: { run: `fly(9); sim.tod=.12; game.getState().set({assist:false}); window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyS'}))` },
   haze: { run: `fly(4); sim.tod=.06; sim.craft.pos.set(0,5200,0); sim.look.pitch=-.25` },
 }
+if (process.env.WAIT) for (const s of Object.values(scenes)) s.wait = Number(process.env.WAIT)
 const names = process.argv.slice(2).filter((a) => !a.startsWith('-'))
 const [w, h] = (process.env.SIZE ?? '960x540').split('x').map(Number)
 const gpu = !!process.env.GPU, quality = process.env.QUALITY ?? (gpu ? 'high' : 'medium')

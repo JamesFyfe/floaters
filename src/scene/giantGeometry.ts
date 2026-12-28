@@ -48,7 +48,7 @@ export function makeGiantGeometry(detail = 1) {
     const pad = Math.exp(-(((uu - padU) / 0.05) ** 2)) * Math.max(0, s) ** 12
     const h = s > 0 ? backHeight(uu) : bellyDepth(uu)
     o.set(c * halfWidth(uu) * lobe, s * h * (pad > 0.2 ? 1 : lobe), -giantHalf + uu * giantLength)
-  }, () => [0, 0, 0, 0])
+  }, () => [0, 0, 0, 0], true)
 
   // Fins: closed, thin, swept back.
   const fin = (side: number, u0: number, root: number, span: number, sweep: number, drop: number, tip: number, torn = false) =>
@@ -79,7 +79,7 @@ export function makeGiantGeometry(detail = 1) {
       const t = v * Math.PI * 2, w = fat * (1 - s) ** 0.7 + 0.8
       const bead = 1 + 0.5 * Math.max(0, Math.sin(s * 60 + ph)) ** 6
       o.set(x + Math.cos(t) * w * bead, y - s * len, z + s * s * len * 0.5 + Math.sin(t) * w * bead)
-    }, (s) => [2, s * (len / 1000), ph, 0])
+    }, (s) => [2, s * (len / 1000), ph, 0], true)
   }
 
   // Gardens on her back: fans, stalks and bulbs. These are what make her look as big as she is.
@@ -102,7 +102,7 @@ export function makeGiantGeometry(detail = 1) {
       // Fans are thin blades with a frilled edge, each turned its own way.
       const a = Math.cos(t) * w * (bulb ? 1 : 1 + 0.18 * Math.sin(s * 9 + ph)), b = Math.sin(t) * w * (bulb ? 1 : 0.14)
       o.set(x + out.x * up + a * Math.cos(turn) - b * Math.sin(turn), y + out.y * up + lean * s * tall * 0.4 + (bulb ? 0 : -((a / wide) ** 2) * tall * 0.16 * s), z + a * Math.sin(turn) + b * Math.cos(turn) + lean * up)
-    }, (s) => [3, s, ph, bulb ? 1 : 0])
+    }, (s) => [3, s, ph, bulb ? 1 : 0], true)
   }
 
   const g = new BufferGeometry()

@@ -12,7 +12,7 @@ export type Toast = { id: number; title: string; text?: string; insight?: number
 export type Photo = { id: number; src: string; caption: string }
 
 const key = 'floaters'
-type Saved = { quality: Quality; invert: boolean; volume: number; assist: boolean; sandbox: boolean; found: string[]; fitted: Fitted; goal: number; rumble: boolean }
+type Saved = { quality: Quality; invert: boolean; volume: number; steady: boolean; sandbox: boolean; found: string[]; fitted: Fitted; goal: number; rumble: boolean }
 function load(): Partial<Saved> {
   try {
     return JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Saved>
@@ -29,6 +29,7 @@ export type Game = {
   quality: Quality
   invert: boolean
   volume: number
+  /** Steady flight: banks and levels itself, no loops or rolls. */
   assist: boolean
   sandbox: boolean
   rumble: boolean
@@ -49,7 +50,7 @@ export const useGame = create<Game>((set) => ({
   quality: saved.quality ?? (touchFirst ? 'low' : 'high'),
   invert: saved.invert ?? false,
   volume: saved.volume ?? 0.8,
-  assist: saved.assist ?? true,
+  assist: saved.steady ?? touchFirst,
   sandbox: saved.sandbox ?? false,
   rumble: saved.rumble ?? true,
   found: saved.found ?? [],
@@ -72,6 +73,6 @@ useGame.subscribe((s, was) => {
     && s.sandbox === was.sandbox && s.rumble === was.rumble && s.found === was.found && s.fitted === was.fitted && s.goal === was.goal) return
   try {
     const { quality, invert, volume, assist, sandbox, found, fitted, goal, rumble } = s
-    localStorage.setItem(key, JSON.stringify({ quality, invert, volume, assist, sandbox, found, fitted, goal, rumble } satisfies Saved))
+    localStorage.setItem(key, JSON.stringify({ quality, invert, volume, steady: assist, sandbox, found, fitted, goal, rumble } satisfies Saved))
   } catch { /* private browsing: play without saving */ }
 })

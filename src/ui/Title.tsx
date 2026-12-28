@@ -29,7 +29,8 @@ export function Title({ ready }: { ready: boolean }) {
         {going && <button onClick={() => begin(true)}>Start over</button>}
       </div>
       <dl className="controls">
-        <div><dt>{device === 'pad' ? 'Left stick' : device === 'keys' ? 'W A S D' : 'Left thumb'}</dt><dd>Steer</dd></div>
+        <div><dt>{device === 'pad' ? 'Left stick' : device === 'keys' ? 'W A S D' : 'Left thumb'}</dt><dd>Roll and pitch</dd></div>
+        {p.yaw && <div><dt>{p.yaw}</dt><dd>Yaw</dd></div>}
         <div><dt>{p.fold}</dt><dd>Fold wings and dive</dd></div>
         <div><dt>{p.boost}</dt><dd>Boost</dd></div>
         <div><dt>{device === 'pad' ? 'Right stick' : device === 'keys' ? 'Drag' : p.camera}</dt><dd>Look around</dd></div>
