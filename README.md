@@ -55,8 +55,9 @@ Finding things fills the field guide and earns Insight. Land on a Giant and open
 | `src/scene/chase.ts` | The view behind the aircraft in free flight |
 | `src/scene/Pipeline.tsx` | How a frame is drawn: creatures, then clouds, then the finished picture, then the aircraft |
 | `src/scene/shaders/` | Clouds, sky, creatures |
-| `src/audio/audio.ts` | All sound, made in the browser from oscillators and noise |
+| `src/audio/` | All sound, made in the browser from oscillators and noise. `audio.ts` mixes wind, engine and events, `music.ts` plays the slow music, `voices.ts` holds the creatures |
 | `scripts/shots.mjs` | Takes pictures of set scenes for checking changes |
+| `scripts/listen.mjs` | Records set scenes to WAV files for checking the sound |
 | `scripts/pad.mjs` | Checks the controls with a pretend PS5 controller |
 
 `sim` and `game` are in the browser console, for trying things while it runs.

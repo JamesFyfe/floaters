@@ -12,7 +12,7 @@ export type Toast = { id: number; title: string; text?: string; insight?: number
 export type Photo = { id: number; src: string; caption: string }
 
 const key = 'floaters'
-type Saved = { quality: Quality; invert: boolean; volume: number; steady: boolean; sandbox: boolean; found: string[]; fitted: Fitted; goal: number; rumble: boolean }
+type Saved = { quality: Quality; invert: boolean; volume: number; music: number; steady: boolean; sandbox: boolean; found: string[]; fitted: Fitted; goal: number; rumble: boolean }
 function load(): Partial<Saved> {
   try {
     return JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Saved>
@@ -29,6 +29,8 @@ export type Game = {
   quality: Quality
   invert: boolean
   volume: number
+  /** Music on its own, under the main volume. */
+  music: number
   /** Steady flight: banks and levels itself, no loops or rolls. */
   assist: boolean
   sandbox: boolean
@@ -50,6 +52,7 @@ export const useGame = create<Game>((set) => ({
   quality: saved.quality ?? (touchFirst ? 'low' : 'high'),
   invert: saved.invert ?? false,
   volume: saved.volume ?? 0.8,
+  music: saved.music ?? 0.8,
   assist: saved.steady ?? touchFirst,
   sandbox: saved.sandbox ?? false,
   rumble: saved.rumble ?? true,
@@ -69,10 +72,10 @@ export const useGame = create<Game>((set) => ({
 }))
 
 useGame.subscribe((s, was) => {
-  if (s.quality === was.quality && s.invert === was.invert && s.volume === was.volume && s.assist === was.assist
+  if (s.quality === was.quality && s.invert === was.invert && s.volume === was.volume && s.music === was.music && s.assist === was.assist
     && s.sandbox === was.sandbox && s.rumble === was.rumble && s.found === was.found && s.fitted === was.fitted && s.goal === was.goal) return
   try {
-    const { quality, invert, volume, assist, sandbox, found, fitted, goal, rumble } = s
-    localStorage.setItem(key, JSON.stringify({ quality, invert, volume, steady: assist, sandbox, found, fitted, goal, rumble } satisfies Saved))
+    const { quality, invert, volume, music, assist, sandbox, found, fitted, goal, rumble } = s
+    localStorage.setItem(key, JSON.stringify({ quality, invert, volume, music, steady: assist, sandbox, found, fitted, goal, rumble } satisfies Saved))
   } catch { /* private browsing: play without saving */ }
 })
