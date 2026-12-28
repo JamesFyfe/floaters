@@ -1,0 +1,247 @@
+import { airGLSL } from './common.ts'
+import { eyeRadius, eyeSpot, padZ } from '../../game/giantShape.ts'
+
+export const giantVertex = /* glsl */ `
+in vec4 aKind;
+out vec3 vLocal; out vec3 vWorld; out vec3 vN; out vec3 vObjN; out vec4 vKind;
+uniform float uClock; uniform float uAlarm;
+void main() {
+  vec3 p = position;
+  vec3 n = normal;
+  vLocal = p;
+  float u = (p.z + 1500.) / 3000.;
+  float swim = sin(uClock * .42 - p.z * .0021) * 24. * (.25 + 2.4 * u * u);
+  if (aKind.x > .5 && aKind.x < 1.5) {
+    float s = aKind.y;
+    float beat = uClock * (.36 + uAlarm * .3) - s * 2.3 - aKind.z * 5.;
+    p.y += sin(beat) * s * s * 330. + sin(beat * .5) * s * 26.;
+    n = normalize(n + vec3(-aKind.w * cos(beat) * s * .35, 0., 0.));
+    swim = sin(uClock * .42 - (-1500. + aKind.z * 3000.) * .0021) * 24. * (.25 + 2.4 * aKind.z * aKind.z);
+  } else if (aKind.x > 1.5 && aKind.x < 2.5) {
+    float s = aKind.y;
+    p.x += sin(uClock * .31 + aKind.z - s * 3.4) * s * 120.;
+    p.z += cos(uClock * .27 + aKind.z * 2. - s * 2.8) * s * 95.;
+  } else if (aKind.x > 2.5) {
+    p.x += sin(uClock * .9 + aKind.z + p.z * .01) * aKind.y * aKind.y * 2.2;
+  }
+  p.y += swim;
+  vec4 w = modelMatrix * vec4(p, 1.);
+  vWorld = w.xyz;
+  vN = mat3(modelMatrix) * n;
+  vObjN = n;
+  vKind = aKind;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+}
+`
+
+export const giantFragment = /* glsl */ `
+precision highp float;
+precision highp sampler3D;
+in vec3 vLocal; in vec3 vWorld; in vec3 vN; in vec3 vObjN; in vec4 vKind;
+out vec4 outColor;
+uniform sampler3D uNoise;
+uniform float uClock; uniform float uGlow; uniform float uEye; uniform float uSang; uniform float uCalm; uniform float uDark; uniform float uShape;
+uniform vec3 uLook; uniform vec3 uCraft; uniform vec3 uGlowTint; uniform float uScale;
+${airGLSL}
+
+float bumpAt(vec3 p, float far) {
+  float a = texture(uNoise, p / 900.).r;
+  float b = texture(uNoise, p / 170. + .3).g;
+  float c = texture(uNoise, p / 31. + .7).g * (1. - smoothstep(500., 2200., far));
+  return a * .8 + b * .42 + c * .22;
+}
+
+void main() {
+  vec3 V = normalize(cameraPosition - vWorld);
+  float far = distance(cameraPosition, vWorld);
+  vec3 N = normalize(vN);
+  vec3 L = vLocal;
+  float kind = vKind.x;
+  bool body = kind < .5, fin = kind > .5 && kind < 1.5, tendril = kind > 1.5 && kind < 2.5, garden = kind > 2.5;
+
+  // Skin relief from noise at three sizes, so there is always something smaller to see.
+  float h = bumpAt(L, far);
+  float around = atan(vObjN.y, abs(vObjN.x) + 1e-4);
+  float belly = smoothstep(.05, -.55, vObjN.y);
+  float pleat = body ? sin(atan(L.y, abs(L.x)) * 46. + sin(L.z * .004) * 1.4) * belly * smoothstep(700., -900., L.z) : 0.;
+  float veins = fin ? pow(1. - abs(sin(vKind.y * 9. + L.z * .008 + h * 1.4)), 7.) : 0.;
+  float hh = h + pleat * .10 + veins * .12;
+  vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
+  vec3 r1 = cross(dpy, N), r2 = cross(N, dpx);
+  float det = dot(dpx, r1);
+  vec3 grad = sign(det) * (dFdx(hh) * r1 + dFdy(hh) * r2) * uScale;
+  N = normalize(abs(det) * N - grad * (garden || tendril ? 0. : 34.));
+
+  vec3 back = vec3(.86, .74, .60), flank = vec3(.70, .43, .27), under = vec3(.93, .82, .69), dark = vec3(.30, .17, .13);
+  vec3 col = mix(flank, back, smoothstep(.1, .85, vObjN.y));
+  col = mix(col, under, belly * .85);
+  float mottle = texture(uNoise, L / vec3(560., 420., 1500.)).r;
+  col = mix(col, dark, smoothstep(.50, .74, mottle) * .55 * (1. - belly));
+  float bands = sin(L.z * .013 + mottle * 6.) * .5 + .5;
+  col = mix(col, col * vec3(.80, .66, .58), bands * .35 * (1. - belly));
+  col *= .62 + .55 * h;
+  if (fin) { col = mix(col, vec3(.80, .45, .30), .45 + .3 * vKind.y); col = mix(col, dark, veins * .35); }
+  if (tendril) col = mix(vec3(.80, .55, .42), vec3(.95, .78, .62), vKind.y);
+  if (garden) col = mix(vec3(.22, .24, .19), vKind.w > .5 ? vec3(.62, .30, .30) : vec3(.36, .50, .38), vKind.y);
+  // Dark cousins in the deep share the shape and nothing else.
+  col = mix(col, vec3(.035, .045, .06) * (.6 + h), uDark);
+
+  float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y);
+  float nl = dot(N, uKey);
+  float wrap = clamp((nl + .22) / 1.22, 0., 1.);
+  float thru = clamp(-nl, 0., 1.) * (fin ? .55 : garden ? .3 : .05) + pow(clamp(dot(-V, uKey), 0., 1.), 4.) * (fin ? .5 : .10);
+  // Her own body shades the belly, and the aircraft leaves a shadow of its own.
+  float shade = body ? mix(1., smoothstep(-.35, .25, dot(normalize(vN), uKey)), .8) : 1.;
+  vec3 toCraft = uCraft - vWorld;
+  float along = dot(toCraft, uKey);
+  float miss = length(toCraft - uKey * along);
+  float shadow = along > 0. ? 1. - .75 * smoothstep(9. + along * .012, 3., miss) * smoothstep(900., 200., along) : 1.;
+  vec3 light = uKeyColor * wrap * shade * shadow * sunD * .30;
+  light += uKeyColor * vec3(1., .52, .32) * thru * sunD * .26;
+  float ao = garden ? .45 + .55 * vKind.y : .55 + .6 * h;
+  light += (uAmbient * (.62 + .38 * N.y) + uHorizon * vec3(1., .85, .7) * .16 * (1. - N.y)) * skyD * ao;
+  light += murk(vWorld.y) * 1.2;
+  vec3 fl = uFlash.xyz - (vWorld - cameraPosition) ;
+  vec3 c = col * light;
+  float fres = pow(1. - clamp(dot(N, V), 0., 1.), 4.);
+  c += (uHorizon * .22 * skyD + uKeyColor * .05 * wrap * sunD) * fres * (1. - uDark);
+  vec3 half_ = normalize(V + uKey);
+  c += uKeyColor * pow(clamp(dot(N, half_), 0., 1.), 42.) * .035 * sunD * shade;
+
+  // Living light: rows down the flank, brighter in the dark, running nose to tail when she sings.
+  float need = clamp(1.15 - uDay * .85 + (1. - sunD) * .9, .25, 1.4);
+  float wave = 0.;
+  if (uSang >= 0. && uSang < 7.) {
+    float front = -1700. + uSang * 760.;
+    wave = exp(-pow((L.z - front) / 230., 2.)) + .6 * exp(-pow((L.z - front + 700.) / 230., 2.));
+  }
+  float pulse = .72 + .28 * sin(uClock * .7 - L.z * .004);
+  float glow = 0.;
+  if (body) {
+    float an = atan(L.y, abs(L.x));
+    for (int k = 0; k < 3; k++) {
+      float row = abs(an - (.32 - float(k) * .34) - .05 * sin(L.z * .006 + float(k)));
+      vec2 cell = vec2(fract(L.z / (46. + float(k) * 17.)) - .5, row * 7.5);
+      float size = .10 + .05 * sin(floor(L.z / (46. + float(k) * 17.)) * 7.7);
+      glow += smoothstep(size, size * .25, length(cell)) * smoothstep(1400., 1150., abs(L.z));
+    }
+    // The landing ring on her back.
+    float ring = length(vec2(L.x, L.z - ${padZ.toFixed(1)}));
+    float dots = smoothstep(.55, .9, sin(atan(L.x, L.z - ${padZ.toFixed(1)}) * 14.));
+    if (L.y > 0. && uDark < .5) glow += smoothstep(5., 1.5, abs(ring - 52.)) * dots * 2.4 * smoothstep(.3, .6, uCalm) * (.7 + .3 * sin(uClock * 2.2));
+  } else if (fin) {
+    glow += smoothstep(.93, 1., sin(vKind.y * 46. + L.z * .02)) * smoothstep(.2, 1., vKind.y) * .7 + smoothstep(.9, 1., vKind.y) * .4;
+  } else if (tendril) glow += pow(max(0., sin(vKind.y * 60. - uClock * .8 + vKind.z)), 8.) * .8 + .12;
+  else glow += vKind.w > .5 ? smoothstep(.6, .85, vKind.y) * .8 : smoothstep(.8, 1., vKind.y) * .15;
+  c += uGlowTint * glow * uGlow * need * (pulse + wave * 5.) * 1.5;
+  c += uGlowTint * wave * .10 * uGlow * need;
+
+  // Eyes, one each side.
+  if (body && uDark < .5) {
+    vec3 eye = vec3(${eyeSpot.x.toFixed(2)} * sign(L.x), ${eyeSpot.y.toFixed(2)}, ${eyeSpot.z.toFixed(2)});
+    vec2 d = vec2(L.z - eye.z, L.y - eye.y) / ${eyeRadius.toFixed(1)};
+    float rr = length(d);
+    if (abs(L.x) > 30. && rr < 1.7) {
+      float lid = smoothstep(1., .86, length(vec2(d.x, d.y / max(.02, uEye * .82))));
+      c *= mix(1., .35, smoothstep(1.7, 1.02, rr));
+      vec2 g = d - clamp(vec2(uLook.z, uLook.y) * .55, vec2(-.38), vec2(.38));
+      float ir = length(g);
+      vec3 iris = mix(vec3(1.5, .72, .16), vec3(.32, .10, .02), smoothstep(.22, .60, ir)) * (.75 + .45 * sin(atan(g.y, g.x) * 34. + ir * 9.));
+      vec3 ball = mix(iris, vec3(.055, .035, .03), smoothstep(.56, .64, ir));
+      ball = mix(vec3(.004), ball, smoothstep(.20, .25, length(g * vec2(1., .62))));
+      vec3 e = ball * (light * 1.1 + .10 + .3 * uGlow * need);
+      vec2 hl = d - vec2(-.24, .30);
+      e += vec3(1.) * smoothstep(.13, .07, length(hl)) * (.35 + uDay) * sunD * .9;
+      c = mix(c, e, lid);
+    }
+  }
+  if (uShape > 0.) {
+    // Only lightning shows it.
+    c = vec3(.5, .6, .95) * uFlash.w * uShape * (.06 + fres * .9 + glow * .1);
+  }
+  outColor = vec4(c, 1.);
+}
+`
+
+/** Drifters: bells of thin skin. Instanced, with a phase, a size and a glow each. */
+export const drifterVertex = /* glsl */ `
+in vec3 aLife;
+out vec3 vL; out vec3 vWorld; out vec3 vN; out vec3 vLife;
+uniform float uClock;
+void main() {
+  vec3 p = position; vL = p; vLife = aLife;
+  float beat = sin(uClock * 1.5 + aLife.x);
+  if (p.y > -.35) { p.xz *= 1. + beat * .07 * smoothstep(1., -.35, p.y); p.y *= 1. - beat * .06; }
+  else {
+    float s = (-.35 - p.y);
+    p.x += sin(uClock * 1.1 + aLife.x - s * 2.6 + position.z * 3.) * s * .22;
+    p.z += s * .35 + cos(uClock * .9 + aLife.x * 2. - s * 2.2) * s * .16;
+  }
+  vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.);
+  vWorld = w.xyz;
+  vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`
+export const drifterFragment = /* glsl */ `
+precision highp float;
+in vec3 vL; in vec3 vWorld; in vec3 vN; in vec3 vLife;
+out vec4 outColor;
+uniform float uClock;
+${airGLSL}
+void main() {
+  vec3 V = normalize(cameraPosition - vWorld), N = normalize(vN);
+  if (dot(N, V) < 0.) N = -N;
+  float gore = pow(abs(sin(atan(vL.z, vL.x) * 7.)), 6.);
+  vec3 col = mix(vec3(.96, .74, .58), vec3(.86, .40, .33), smoothstep(.1, 1., vL.y) * .7 + gore * .25);
+  col = mix(col, vec3(.70, .62, .86), fract(vLife.x * 3.7) * .5);
+  float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y), nl = dot(N, uKey);
+  float back = pow(clamp(dot(-V, uKey), 0., 1.), 2.5);
+  vec3 c = col * (uKeyColor * (clamp(nl * .6 + .4, 0., 1.) * .26 + back * .38) * sunD + uAmbient * (.7 + .3 * N.y) * skyD + murk(vWorld.y));
+  float rim = pow(1. - abs(dot(N, V)), 2.2);
+  c += (uHorizon * skyD + uKeyColor * .12 * sunD) * rim * .5;
+  float need = clamp(1.2 - uDay * .85 + (1. - sunD), .3, 1.5);
+  float spots = smoothstep(.86, .97, sin(atan(vL.z, vL.x) * 14.) * sin(vL.y * 17.));
+  float beat = .6 + .4 * sin(uClock * 1.5 + vLife.x);
+  c += vec3(.35, .95, .85) * (spots * 1.3 + rim * .28 + (vL.y < -.4 ? .3 : 0.)) * vLife.z * need * beat;
+  outColor = vec4(c, 1.);
+}
+`
+
+export const hunterVertex = /* glsl */ `
+in float aPhase;
+out vec3 vL; out vec3 vWorld; out vec3 vN;
+uniform float uClock;
+void main() {
+  vec3 p = position; vL = p;
+  float s = abs(p.x) / 22.;
+  p.y += sin(uClock * 5.5 + aPhase - s * 2. - p.z * .03) * s * s * 5.5;
+  p.x += sin(uClock * 4. + aPhase + p.z * .06) * smoothstep(0., 34., p.z) * 2.;
+  vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.);
+  vWorld = w.xyz;
+  vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`
+export const hunterFragment = /* glsl */ `
+precision highp float;
+in vec3 vL; in vec3 vWorld; in vec3 vN;
+out vec4 outColor;
+uniform float uClock;
+${airGLSL}
+void main() {
+  vec3 V = normalize(cameraPosition - vWorld), N = normalize(vN);
+  if (dot(N, V) < 0.) N = -N;
+  float ribs = pow(abs(sin(vL.z * .42 + abs(vL.x) * .25)), 8.);
+  vec3 col = mix(vec3(.17, .07, .06), vec3(.52, .18, .10), smoothstep(2., 22., abs(vL.x)));
+  col = mix(col, vec3(.75, .52, .38), ribs * .35);
+  float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y);
+  float back = pow(clamp(dot(-V, uKey), 0., 1.), 3.);
+  vec3 c = col * (uKeyColor * (clamp(dot(N, uKey), 0., 1.) * .3 + back * .4) * sunD + uAmbient * skyD + murk(vWorld.y) * 1.6);
+  c += murk(vWorld.y) * pow(1. - abs(dot(N, V)), 3.) * 2.;
+  float eyes = smoothstep(1.5, .6, length(vec2(abs(vL.x) - 2.6, vL.z + 24.))) * step(0., vL.y);
+  c += vec3(1.8, .5, .12) * eyes * 2.;
+  c += vec3(1.3, .28, .08) * smoothstep(.985, 1., sin(vL.z * .8 - uClock * 6.)) * smoothstep(3., 0., abs(abs(vL.x) - 6.)) * .8;
+  outColor = vec4(c, 1.);
+}
+`

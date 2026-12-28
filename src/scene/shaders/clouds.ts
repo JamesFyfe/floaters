@@ -1,0 +1,158 @@
+import { airGLSL, rayGLSL } from './common.ts'
+
+/** Marches through the cloud decks into a small picture: light gathered and how much shows through. */
+export const cloudFragment = /* glsl */ `
+precision highp float;
+precision highp sampler3D;
+in vec2 vUv;
+layout(location = 0) out vec4 outColor;
+layout(location = 1) out vec4 outDepth;
+uniform sampler3D uNoise;
+uniform sampler2D uWeather;
+uniform sampler2D uSceneDepth;
+uniform float uJitter;
+uniform int uSteps;
+${airGLSL}
+${rayGLSL}
+
+float shape(float y, float n, float base, float top, float cover) {
+  float h = (y - base) / (top - base);
+  if (h <= 0. || h >= 1.) return 0.;
+  float profile = smoothstep(0., .14, h) * (1. - smoothstep(.5, 1., h));
+  return max(0., n * (.45 + .55 * profile) * min(1., profile * 3.) - (1. - cover)) / cover;
+}
+
+float density(vec3 p, float lod, bool fine) {
+  if (p.y > 3000.) return 0.;
+  vec2 w = textureLod(uWeather, p.xz / 64000., 0.).rg;
+  float d = 0.;
+  if (p.y > -1500.) {
+    float n = textureLod(uNoise, p / 8000., lod).r;
+    d = shape(p.y, n, -1500., -600. + 3500. * w.r * w.r, (.44 + .30 * w.r) * (1. - w.g * .85));
+  }
+  if (p.y < -2300.) {
+    // Rust walls: they stand where the deck above is whole and open into canyons under its chasms.
+    vec3 q = vec3(p.x, p.y * .55, p.z) / 8000. + vec3(.37, .21, .63);
+    float n = textureLod(uNoise, q, lod).r;
+    float wall = 1. - smoothstep(.0, .75, w.g + (.5 - w.r) * .3);
+    d = max(d, shape(p.y, n, -6900., -2300. - 900. * (1. - w.r), .40 + .24 * wall));
+  }
+  if (p.y < -6200.) d = max(d, smoothstep(-6200., -8800., p.y) * .02);
+  if (d > 0. && fine) {
+    float e = textureLod(uNoise, p / 1000. + vec3(0., uTime * .004, 0.), lod).g;
+    float e2 = textureLod(uNoise, p / 4000. + vec3(.5), lod).g;
+    d = max(0., d - (e * .20 + e2 * .13) * (1. - d) * 1.1);
+  }
+  return min(1., d * 2.6);
+}
+
+float phase(float mu) {
+  float g = .72, h = -.18;
+  float a = (1. - g * g) / pow(1. + g * g - 2. * g * mu, 1.5);
+  float b = (1. - h * h) / pow(1. + h * h - 2. * h * mu, 1.5);
+  return mix(b, a, .42) * .25;
+}
+
+vec3 tint(float y, float n) {
+  vec3 cream = vec3(1., .955, .875), honey = vec3(.98, .77, .52), rust = vec3(.74, .37, .18), slate = vec3(.34, .40, .47);
+  vec3 c = mix(honey, cream, smoothstep(-900., 900., y + n * 500.));
+  c = mix(rust, c, smoothstep(-3000., -1100., y));
+  return mix(slate, c, smoothstep(-6600., -4700., y));
+}
+
+void main() {
+  vec3 dir = rayDir(vUv);
+  float raw = textureLod(uSceneDepth, vUv, 0.).r;
+  float scene = raw >= 1. ? 1e6 : rayLength(raw, vUv);
+  float tMin = 0., tMax = min(scene, 46000.);
+  // Skip the clear air above the tallest cloud.
+  if (uCam.y > 3000.) {
+    if (dir.y >= -.0005) tMax = 0.;
+    else tMin = (uCam.y - 3000.) / -dir.y;
+  } else if (dir.y > .0005) tMax = min(tMax, (3000. - uCam.y) / dir.y);
+  if (dir.y < -.0005) tMax = min(tMax, (uCam.y + 10500.) / -dir.y);
+
+  float mu = dot(dir, uKey);
+  float ph = phase(mu);
+  float T = 1., seen = 0., seenW = 0.;
+  vec3 S = vec3(0.);
+  float t = tMin + 12. + uJitter * 0.;
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uJitter);
+  float stepLen = max(34., t * .035);
+  t += stepLen * jitter;
+  float empty = 0.;
+  for (int i = 0; i < uSteps; i++) {
+    if (t > tMax || T < .015) break;
+    vec3 p = uCam + dir * t;
+    float lod = clamp(log2(t / 9000.), 0., 3.);
+    float d = density(p, lod, t < 16000.);
+    float grow = max(34., t * (3.1 / float(uSteps)));
+    if (d > .003) {
+      empty = 0.;
+      float ds = min(grow, tMax - t + 1.);
+      // How much sun gets here.
+      float od = 0., ls = 70.;
+      vec3 lp = p;
+      for (int j = 0; j < 4; j++) {
+        lp += uKey * ls;
+        od += density(lp, lod + 1., false) * ls;
+        ls *= 2.1;
+      }
+      float ext = .0085;
+      float direct = exp(-od * ext * .75) * .75 + exp(-od * ext * .16) * .25;
+      float powder = mix(1., 1. - exp(-d * 6.), .5 - .4 * max(mu, 0.));
+      vec3 col = tint(p.y, d);
+      float open = skyDepth(p.y);
+      vec3 light = uKeyColor * direct * powder * (ph + .055) * sunDepth(p.y) * 1.9;
+      float up = clamp((p.y + 1500.) / 3800., 0., 1.);
+      light += (uAmbient * mix(.33, .95, up) + uHorizon * .08) * open * mix(1., .72, d);
+      light += murk(p.y) * .9;
+      vec3 fl = uFlash.xyz - p;
+      light += vec3(.75, .85, 1.25) * uFlash.w * exp(-length(fl) / 900.) * 7.;
+      vec3 lit = col * light;
+      float hz = hazeAmount(t, uCam.y, p.y);
+      lit = mix(lit, hazeColor(dir, mix(uCam.y, p.y, .6)), hz);
+      float a = 1. - exp(-d * ext * ds);
+      S += T * a * lit;
+      seen += T * a * t; seenW += T * a;
+      T *= 1. - a;
+      t += grow;
+    } else {
+      empty += 1.;
+      t += grow * min(2.2, 1. + empty * .3);
+    }
+  }
+  outColor = vec4(S, T);
+  outDepth = vec4(seenW > .01 ? seen / seenW : min(tMax, 30000.), min(scene, 1e6), 0., 1.);
+}
+`
+
+/** Blends each new picture into the last, moved to where the camera now looks. */
+export const temporalFragment = /* glsl */ `
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uNow;
+uniform sampler2D uNowDepth;
+uniform sampler2D uHistory;
+uniform mat4 uPrevViewProj;   // relative to the camera's present place
+uniform vec2 uTexel;
+uniform float uKeep;
+${rayGLSL}
+void main() {
+  vec4 now = texture(uNow, vUv);
+  float dist = texture(uNowDepth, vUv).r;
+  vec4 clip = uPrevViewProj * vec4(rayDir(vUv) * dist, 1.);
+  vec2 was = clip.xy / clip.w * .5 + .5;
+  vec4 m1 = vec4(0.), m2 = vec4(0.);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec4 s = texture(uNow, vUv + vec2(x, y) * uTexel);
+    m1 += s; m2 += s * s;
+  }
+  m1 /= 9.;
+  vec4 dev = sqrt(max(m2 / 9. - m1 * m1, vec4(0.)));
+  vec4 old = clamp(texture(uHistory, was), m1 - dev * 1.6, m1 + dev * 1.6);
+  float ok = step(0., was.x) * step(was.x, 1.) * step(0., was.y) * step(was.y, 1.) * step(0., clip.w);
+  outColor = mix(now, old, uKeep * ok);
+}
+`

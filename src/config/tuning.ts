@@ -1,0 +1,93 @@
+/** Every number worth tuning. Metres, seconds, radians, unless a name says otherwise. */
+
+export const flightTuning = {
+  gravity: 24.8,
+  /** Height over which the air thins by a factor of e. The real sky squeezed about four times. */
+  scaleHeight: 11000,
+  /** Lift the wings can make, m/s² per (m/s)², in air of density 1. */
+  liftSpread: 0.0027,
+  liftFolded: 0.0006,
+  /** How quickly the flight path swings round to the nose, per second. */
+  gripSpread: 2.6,
+  gripFolded: 1.1,
+  dragSpread: 4.5e-5,
+  dragFolded: 3.6e-5,
+  /** Drag that comes from lifting: hard turns and slow flight cost speed. */
+  dragInduced: 0.035,
+  /** Speeds past which drag climbs steeply, so folding is the way to go fast. */
+  wallSpread: 205,
+  wallFolded: 350,
+  wallDragSpread: 0.006,
+  wallDragFolded: 0.0045,
+  cruiseSpeed: 150,
+  cruiseThrust: 7,
+  boostThrust: 24,
+  foldRate: 3.2,
+  maxBank: 1.15,
+  bankRate: 3.4,
+  pitchRate: 0.85,
+  maxPitch: 1.35,
+  rollRate: 2.6,
+  /** Extra turn beyond what the bank alone would give, so turning feels lively. */
+  turnBoost: 1.5,
+  step: 1 / 120,
+} as const
+
+export const heatTuning = {
+  cruise: 0.022,
+  boost: 0.17,
+  /** Overheated engines stay shut down until they cool to this. */
+  restart: 0.55,
+  /** Heat shed per second in cold high air and in deep air. */
+  coolHigh: 0.13,
+  coolDeep: 0.012,
+  crushDepth: -8000,
+  crushRate: 0.035,
+  overheatDamage: 0.03,
+  repair: 0.02,
+} as const
+
+export type LayerId = 'haze' | 'tops' | 'brown' | 'storm' | 'dark'
+export const layers: { id: LayerId; name: string; floor: number }[] = [
+  { id: 'haze', name: 'High haze', floor: 3200 },
+  { id: 'tops', name: 'Cloud tops', floor: -1200 },
+  { id: 'brown', name: 'Brown canyons', floor: -4600 },
+  { id: 'storm', name: 'Storm layer', floor: -8000 },
+  { id: 'dark', name: 'The hot dark', floor: -Infinity },
+]
+export const skyLimits = { ceiling: 7000, floor: -11500 }
+
+export const timeTuning = {
+  /** Real seconds in a game day. */
+  dayLength: 1200,
+  /** 0 sunrise, 0.25 noon, 0.5 sunset, 0.75 midnight. */
+  start: 0.05,
+}
+
+export const herdTuning = {
+  speed: 38,
+  /** The herd notices you inside this distance from a creature's skin. */
+  notice: 1500,
+  calmRate: 0.022,
+  scareBoost: 0.16,
+  scareFast: 0.07,
+  scareBump: 0.25,
+  drift: 0.004,
+  gentleSpeed: 215,
+  callCalm: 0.16,
+}
+
+export const thermalTuning = {
+  cell: 4200,
+  radius: 330,
+  strength: 62,
+  floor: -3500,
+  top: 3400,
+}
+
+export type Quality = 'low' | 'medium' | 'high'
+export const qualityPresets: Record<Quality, { label: string; dpr: number; cloudScale: number; steps: number; msaa: number; motes: number }> = {
+  low: { label: 'Low', dpr: 1, cloudScale: 0.3, steps: 44, msaa: 0, motes: 900 },
+  medium: { label: 'Medium', dpr: 1.25, cloudScale: 0.4, steps: 64, msaa: 2, motes: 1600 },
+  high: { label: 'High', dpr: 1.75, cloudScale: 0.5, steps: 88, msaa: 4, motes: 2600 },
+}

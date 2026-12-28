@@ -1,0 +1,520 @@
+import { Euler, Quaternion, Vector3, type PerspectiveCamera } from 'three'
+import { flightTuning, herdTuning, timeTuning } from '../config/tuning.ts'
+import { useGame } from '../state/store.ts'
+import { attitude, idleControls, makeCraft, stepFlight } from './flight.ts'
+import { backHeight, eyeSpot, giantHalf, padU, padZ, skinDistance, swim } from './giantShape.ts'
+import { entryById, goals } from './guide.ts'
+import { rng } from './noise.ts'
+import { advanceTime, cloudAt, layerAt, liftAt, thermalsNear } from './sky.ts'
+
+export type Giant = {
+  pos: Vector3; quat: Quaternion; vel: Vector3; scale: number; roll: number; yaw: number
+  /** 0 alarmed, 1 calm. */
+  mood: number; eye: number; glow: number
+  /** Seconds since she last began to sing. */
+  sang: number; phase: number; awake: boolean; look: Vector3; base: number
+}
+export type Drifter = { pos: Vector3; vel: Vector3; size: number; phase: number; slot: Vector3; bored: number; joined: number; home: number; glow: number }
+export type Hunter = { pos: Vector3; vel: Vector3; quat: Quaternion; phase: number; slot: Vector3 }
+export type Lamp = { pos: Vector3; quat: Quaternion; phase: number; scale: number; glow: number }
+export type Sound = 'call' | 'giant' | 'drifter' | 'thunder' | 'shutter' | 'bump' | 'found' | 'dock' | 'launch' | 'groan' | 'hunter'
+
+const r = rng(5)
+const start = new Vector3(0, 900, 0)
+const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z)
+
+function makeGiant(x: number, y: number, z: number, scale: number, phase: number): Giant {
+  return {
+    pos: V(x, y, z), quat: new Quaternion(), vel: V(0, 0, -herdTuning.speed), scale, roll: 0, yaw: 0,
+    mood: 0.5, eye: 1, glow: 0.4, sang: 99, phase, awake: true, look: V(0, 0, -1), base: y,
+  }
+}
+const oldOne = makeGiant(-900, 700, -9000, 1, 0)
+
+export const sim = {
+  craft: makeCraft(),
+  controls: idleControls(),
+  /** Where the view is turned from straight ahead, radians. */
+  look: { yaw: 0, pitch: 0 },
+  nose: false,
+  tod: timeTuning.start,
+  timeSpeed: 1,
+  time: 0,
+  speed: 150,
+  giants: [oldOne, makeGiant(2900, 1250, -11200, 0.72, 2), makeGiant(-4300, 300, -12300, 1.2, 4), makeGiant(900, 1500, -14800, 0.5, 1)] as Giant[],
+  drifters: [] as Drifter[],
+  hunters: [] as Hunter[],
+  hunt: { mode: 'away' as 'away' | 'chase' | 'lead', timer: 0 },
+  lamps: [] as Lamp[],
+  below: { pos: V(0, -13800, -4000), seen: 0 },
+  flash: { x: 0, y: -6000, z: 0, power: 0, next: 4, flicker: 0 },
+  fade: 0,
+  dying: 0,
+  /** Docked to a giant: 0 flying, else how far settled. */
+  dock: null as null | { giant: Giant; t: number; from: Vector3; fromQuat: Quaternion },
+  renderScale: 1,
+  shake: 0,
+  wind: V(),
+  rising: 0,
+  nearest: { d: 1e9, giant: null as Giant | null },
+  timers: { formation: 0, ride: 0, wake: 0, lamp: 0, climbFrom: 0, column: 0, soar: 0, answer: 0 },
+  answer: null as null | { at: number; who: 'giant' | 'drifter'; giant?: Giant },
+  sounds: [] as { kind: Sound; at?: Vector3; power?: number }[],
+  rumble: { low: 0, high: 0 },
+  afterRender: undefined as undefined | ((c: HTMLCanvasElement) => void),
+}
+export type Sim = typeof sim
+
+oldOne.roll = Math.PI
+oldOne.awake = false
+oldOne.eye = 0
+for (let i = 0; i < 16; i++) {
+  sim.drifters.push({
+    pos: V(400 + r() * 1200, 900 + r() * 500, -4500 - r() * 900), vel: V(0, 0, -60), size: 10 + r() * r() * 34, phase: r() * 10,
+    slot: V((i % 2 ? 1 : -1) * (45 + (i % 8) * 16), -10 + r() * 45, -90 + r() * 130), bored: 0, joined: 0, home: i % 4, glow: 0.5,
+  })
+}
+for (let i = 0; i < 3; i++) sim.hunters.push({ pos: V(0, -30000, 0), vel: V(0, 0, -150), quat: new Quaternion(), phase: i * 2, slot: V((i - 1) * 90, i === 1 ? 14 : -8, i === 1 ? -150 : -90) })
+for (let i = 0; i < 3; i++) sim.lamps.push({ pos: V(0, -30000, 0), quat: new Quaternion(), phase: i * 2.1, scale: 0.1 + i * 0.035, glow: 1 })
+
+const play = (kind: Sound, at?: Vector3, power?: number) => sim.sounds.push({ kind, at: at?.clone(), power })
+
+export function discover(id: string) {
+  const g = useGame.getState()
+  if (g.found.includes(id)) return false
+  const e = entryById(id)
+  if (!e) return false
+  g.set({ found: [...g.found, id] })
+  g.toast({ title: e.title, text: e.text, insight: e.insight })
+  play('found')
+  return true
+}
+function reach(id: string) {
+  const g = useGame.getState()
+  if (goals[g.goal]?.id === id) g.set({ goal: Math.min(goals.length - 1, g.goal + 1) })
+}
+
+const local = V(), out = { x: 0, y: 0, z: 0 }, tmp = V(), tmp2 = V(), q = new Quaternion(), e = new Euler()
+/** World place of a point in a giant's own frame. */
+export const fromGiant = (g: Giant, x: number, y: number, z: number, to = V()) => to.set(x, y, z).multiplyScalar(g.scale).applyQuaternion(g.quat).add(g.pos)
+const toGiant = (g: Giant, p: Vector3, to: Vector3) => to.copy(p).sub(g.pos).applyQuaternion(q.copy(g.quat).invert()).divideScalar(g.scale)
+export const padSpot = (g: Giant, to = V()) => fromGiant(g, 0, backHeight(padU) + swim(padZ, sim.time + g.phase) + 5 / g.scale, padZ, to)
+
+function stepGiants(dt: number) {
+  const { craft, time } = sim
+  sim.nearest.d = 1e9
+  for (const g of sim.giants) {
+    const t = time + g.phase
+    if (!g.awake) {
+      if (craft.pos.distanceTo(g.pos) < 2300) {
+        g.awake = true
+        play('groan', g.pos)
+        sim.rumble.low = 1
+      }
+    } else if (g.roll > 0) {
+      g.roll = Math.max(0, g.roll - dt * (0.05 + 0.32 * Math.sin((1 - g.roll / Math.PI) * Math.PI) ** 0.8))
+      if (g.roll < 1.6) g.eye = Math.min(1, g.eye + dt * 0.35)
+      if (g.roll === 0) {
+        g.sang = 0
+        play('giant', g.pos)
+        reach('find')
+      }
+    }
+    g.yaw = Math.sin(time * 0.011 + g.phase) * 0.22
+    const alarm = Math.max(0, 0.32 - g.mood) * 3
+    const sink = g.base + Math.sin(t * 0.05) * 90 - alarm * 420
+    e.set(Math.sin(t * 0.05 + 1.5) * 0.03, g.yaw, g.roll + Math.sin(t * 0.09) * 0.035, 'YXZ')
+    g.quat.setFromEuler(e)
+    g.vel.set(-Math.sin(g.yaw), 0, -Math.cos(g.yaw)).multiplyScalar(herdTuning.speed * (1 + alarm * 0.6))
+    g.vel.y = (sink - g.pos.y) * 0.12
+    g.pos.addScaledVector(g.vel, dt)
+    g.sang += dt
+    g.glow += ((g.awake ? 0.25 + g.mood * 0.75 : 0.02) - g.glow) * dt * 0.5
+
+    toGiant(g, craft.pos, local)
+    const d = skinDistance(local.x, local.y, local.z, t, out) * g.scale
+    g.look.copy(local).normalize()
+    if (d < sim.nearest.d) { sim.nearest.d = d; sim.nearest.giant = g }
+    if (d < herdTuning.notice && g.awake && !sim.dock) {
+      let m = 0
+      if (craft.boosting && d < 900) m -= herdTuning.scareBoost
+      else if (sim.speed > herdTuning.gentleSpeed + 60 && d < 500) m -= herdTuning.scareFast
+      else if (sim.speed < herdTuning.gentleSpeed) m += herdTuning.calmRate * (1.6 - d / herdTuning.notice)
+      g.mood = Math.min(1, Math.max(0, g.mood + m * dt))
+    } else g.mood += (0.5 - g.mood) * herdTuning.drift * dt
+
+    if (sim.dock) continue
+    if (d < 9) {
+      tmp.set(out.x, out.y, out.z).applyQuaternion(g.quat)
+      craft.pos.addScaledVector(tmp, 9 - d)
+      const into = -tmp2.copy(craft.vel).sub(g.vel).dot(tmp)
+      if (into > 0) {
+        craft.vel.addScaledVector(tmp, into * 1.25)
+        if (into > 22) {
+          const hit = Math.min(1, into / 180)
+          g.mood = Math.max(0, g.mood - herdTuning.scareBump * hit)
+          if (!useGame.getState().sandbox) craft.hull = Math.max(0, craft.hull - hit * 0.35)
+          sim.shake = Math.max(sim.shake, hit)
+          sim.rumble.low = sim.rumble.high = hit
+          play('bump', undefined, hit)
+        }
+      }
+    }
+    // Close along the back: warm air, and a page in the guide.
+    if (g.awake && g.roll === 0 && d < 170 && local.y > 0 && Math.abs(local.z) < giantHalf * 0.8) {
+      sim.wind.y += 24 * (1 - d / 170) * g.mood
+      sim.timers.ride += dt
+      if (sim.timers.ride > 9) discover('giant.ride')
+    }
+    if (g.eye > 0.8 && Math.hypot(Math.abs(local.x) - eyeSpot.x, local.y - eyeSpot.y, local.z - eyeSpot.z) * g.scale < 380) discover('giant.eye')
+  }
+  if (sim.nearest.d > 170) sim.timers.ride = Math.max(0, sim.timers.ride - dt)
+}
+
+function stepDrifters(dt: number) {
+  const { craft, time } = sim
+  let close = 0
+  const rude = craft.boosting || sim.speed > 285
+  sim.drifters.forEach((d, i) => {
+    const away = tmp.copy(d.pos).sub(craft.pos)
+    const dist = away.length()
+    d.bored = Math.max(0, d.bored - dt)
+    if (rude && dist < 420 && d.bored <= 0) { d.bored = 14 + (i % 5); d.joined = 0; d.vel.addScaledVector(away.normalize(), 90) }
+    const want = tmp2
+    let top = 75
+    if (d.bored <= 0 && dist < 1100 && !sim.dock) {
+      d.joined += dt
+      want.copy(d.slot).applyQuaternion(craft.quat).add(craft.pos)
+      top = Math.max(120, sim.speed + 55)
+      if (d.joined > 70) { d.bored = 40; d.joined = 0 }
+      if (dist < 240) close++
+    } else {
+      d.joined = 0
+      const g = sim.giants[d.home]
+      const a = time * 0.05 + i * 1.7
+      want.set(Math.cos(a) * (620 + i * 22), 480 + (i % 5) * 60 + Math.sin(time * 0.2 + i) * 40, Math.sin(a) * 1100).multiplyScalar(Math.max(0.7, g.scale)).add(g.pos)
+      if (d.pos.distanceTo(want) > 5000) top = 260
+    }
+    want.sub(d.pos)
+    const l = want.length()
+    want.multiplyScalar(Math.min(top, l * 0.9) / Math.max(l, 1))
+    const pulse = 0.75 + 0.5 * Math.max(0, Math.sin(time * 1.5 + d.phase))
+    d.vel.lerp(want, 1 - Math.exp(-dt * 1.3 * pulse))
+    for (const o of sim.drifters) {
+      if (o === d) continue
+      const gap = d.size + o.size + 6
+      tmp.copy(d.pos).sub(o.pos)
+      const s = tmp.lengthSq()
+      if (s < gap * gap && s > 0.01) d.vel.addScaledVector(tmp, (gap / Math.sqrt(s) - 1) * dt * 2)
+    }
+    if (dist < d.size + 8) d.vel.addScaledVector(tmp.copy(d.pos).sub(craft.pos).normalize(), 60 * dt * 10)
+    d.pos.addScaledVector(d.vel, dt)
+    d.glow += ((d.joined > 0 ? 1 : d.bored > 0 ? 0.1 : 0.45) - d.glow) * dt * 2
+  })
+  sim.timers.formation = close >= 3 ? sim.timers.formation + dt : Math.max(0, sim.timers.formation - dt)
+  if (sim.timers.formation > 10) discover('drifter.formation')
+}
+
+function stepHunters(dt: number) {
+  const { craft, hunt } = sim
+  const y = craft.pos.y
+  hunt.timer += dt
+  if (hunt.mode === 'away') {
+    if (y < -1700 && y > -6200 && hunt.timer > 5 && !sim.dock) {
+      hunt.mode = 'chase'; hunt.timer = 0
+      const { heading } = attitude(craft.quat)
+      sim.hunters.forEach((h, i) => {
+        const a = heading + 0.7 + i * 0.12
+        h.pos.set(craft.pos.x + Math.sin(a) * 1900, Math.min(-1500, y + 350), craft.pos.z - Math.cos(a) * 1900)
+        h.vel.copy(craft.pos).sub(h.pos).setLength(200)
+      })
+      play('hunter', sim.hunters[0].pos)
+    }
+  }
+  let nearest = 1e9, behind = false
+  sim.hunters.forEach((h) => {
+    if (hunt.mode === 'away') { h.pos.addScaledVector(h.vel, dt); h.vel.y -= dt * 6 } else {
+      tmp.copy(h.slot)
+      if (hunt.mode === 'chase') tmp.set(h.slot.x * 0.25, h.slot.y * 0.4 + 6, 10)
+      tmp.applyQuaternion(craft.quat).add(craft.pos).sub(h.pos)
+      const l = tmp.length()
+      const top = hunt.mode === 'chase' ? 262 : sim.speed + 70
+      tmp.multiplyScalar(Math.min(top, hunt.mode === 'chase' ? 150 + l * 0.5 : l * 1.2) / Math.max(1, l))
+      if (hunt.mode === 'lead') tmp.add(craft.vel).clampLength(0, top)
+      h.vel.lerp(tmp, 1 - Math.exp(-dt * (hunt.mode === 'chase' ? 1.1 : 2)))
+      h.pos.addScaledVector(h.vel, dt)
+    }
+    const d = h.pos.distanceTo(craft.pos)
+    nearest = Math.min(nearest, d)
+    if (hunt.mode === 'lead' && d < 260) behind = true
+    if (hunt.mode === 'chase' && d < 22) {
+      hunt.mode = 'lead'; hunt.timer = 0
+      craft.vel.addScaledVector(tmp.copy(craft.pos).sub(h.pos).normalize(), 24)
+      if (!useGame.getState().sandbox) craft.hull = Math.max(0, craft.hull - 0.12)
+      sim.shake = 0.8; sim.rumble.high = 1; sim.rumble.low = 0.8
+      play('bump', undefined, 0.6)
+      play('hunter', h.pos)
+    }
+    const v = h.vel.length()
+    if (v > 1) {
+      tmp.copy(h.vel).divideScalar(v)
+      e.set(Math.asin(tmp.y), Math.atan2(-tmp.x, -tmp.z), 0, 'YXZ')
+      h.quat.slerp(q.setFromEuler(e), 1 - Math.exp(-dt * 4))
+    }
+  })
+  if (hunt.mode === 'chase' && (nearest > 2600 || y > -500 || hunt.timer > 75)) {
+    hunt.mode = 'away'; hunt.timer = -30
+    if (nearest > 60) discover('hunter.outrun')
+  }
+  if (hunt.mode === 'lead') {
+    if (behind) {
+      craft.vel.addScaledVector(tmp.copy(craft.vel).normalize(), 5 * dt)
+      sim.timers.wake += dt
+      if (sim.timers.wake > 7) discover('hunter.wake')
+    }
+    if (hunt.timer > 32 || y > -300) { hunt.mode = 'away'; hunt.timer = -35 }
+  }
+}
+
+function stepDeep(dt: number) {
+  const { craft, time, flash } = sim
+  const { heading } = attitude(craft.quat)
+  let beside = false
+  sim.lamps.forEach((l, i) => {
+    if (craft.pos.y < -3800 && Math.hypot(l.pos.x - craft.pos.x, l.pos.z - craft.pos.z) > 8000) {
+      const a = heading - 0.35 + i * 0.35
+      l.pos.set(craft.pos.x + Math.sin(a) * (3000 + i * 900), -6300 - i * 420, craft.pos.z - Math.cos(a) * (3000 + i * 900))
+      l.phase = Math.PI * 2 * r()
+    }
+    const yaw = l.phase + time * 0.018
+    e.set(Math.sin(time * 0.06 + i) * 0.1, yaw, 0, 'YXZ')
+    l.quat.setFromEuler(e)
+    l.pos.x -= Math.sin(yaw) * 42 * dt
+    l.pos.z -= Math.cos(yaw) * 42 * dt
+    if (l.pos.distanceTo(craft.pos) < 520) beside = true
+  })
+  sim.timers.lamp = beside ? sim.timers.lamp + dt : 0
+  if (sim.timers.lamp > 7) discover('lamp.follow')
+
+  const b = sim.below
+  b.pos.x += (craft.pos.x + 1500 - b.pos.x) * dt * 0.02
+  b.pos.z += (craft.pos.z - 2500 - b.pos.z) * dt * 0.02
+
+  // Lightning lives below; from the cloud tops it is a flicker far down, best at night.
+  flash.next -= dt
+  if (flash.next <= 0) {
+    const deep = craft.pos.y < -3000
+    flash.next = deep ? 1.6 + r() * 5 : 9 + r() * 16
+    const a = heading + (r() - 0.5) * 1.6, d = 1000 + r() * (deep ? 3200 : 9000)
+    flash.x = craft.pos.x + Math.sin(a) * d
+    flash.z = craft.pos.z - Math.cos(a) * d
+    flash.y = deep ? Math.min(-4200, craft.pos.y - 200 - r() * 1500) : -4200 - r() * 1500
+    flash.flicker = 0.75
+    play('thunder', V(flash.x, flash.y, flash.z))
+    if (craft.pos.y < -7300) { b.seen = 1; discover('below.seen') }
+  }
+  flash.flicker = Math.max(0, flash.flicker - dt)
+  const f = flash.flicker
+  flash.power = f > 0 ? (0.35 + 0.65 * Math.abs(Math.sin(f * 41) * Math.sin(f * 17 + 1))) * Math.min(1, f * 3.5) : 0
+  b.seen = Math.max(0, b.seen - dt * 0.6)
+}
+
+function moods() {
+  const { giant, d } = sim.nearest
+  if (!giant || d > 2200 || !giant.awake) return { mood: null, moodWord: '' }
+  return { mood: giant.mood, moodWord: giant.mood > 0.62 ? 'Calm' : giant.mood > 0.3 ? 'Wary' : 'Alarmed' }
+}
+
+export function canLand() {
+  const g = sim.nearest.giant
+  if (sim.dock || !g || !g.awake || g.roll > 0 || g.mood < 0.35) return false
+  return sim.craft.pos.distanceTo(padSpot(g, tmp2)) < 330 && sim.speed < 270
+}
+export function landOrLaunch() {
+  const { craft } = sim
+  if (sim.dock) {
+    if (sim.dock.t < 1) return
+    const g = sim.dock.giant
+    sim.dock = null
+    craft.quat.copy(g.quat)
+    tmp.set(0, 0.32, -1).applyQuaternion(g.quat).normalize()
+    craft.vel.copy(tmp).multiplyScalar(185)
+    craft.pos.addScaledVector(tmp, 6)
+    play('launch')
+    sim.rumble.low = 0.7
+    return
+  }
+  if (!canLand()) return
+  sim.dock = { giant: sim.nearest.giant!, t: 0, from: craft.pos.clone(), fromQuat: craft.quat.clone() }
+  play('dock')
+}
+export function call() {
+  const { craft } = sim
+  play('call')
+  const g = sim.nearest.giant
+  if (g && g.awake && sim.nearest.d < 1300) {
+    sim.answer = { at: sim.time + 1.7, who: 'giant', giant: g }
+  } else if (sim.drifters.some((d) => d.pos.distanceTo(craft.pos) < 900)) sim.answer = { at: sim.time + 0.9, who: 'drifter' }
+}
+
+const ndc = V()
+/** What a picture taken now would show, best subject first. */
+export function subjects(cam: PerspectiveCamera) {
+  const list: { id: string; name: string; share: number }[] = []
+  const look = (p: Vector3, size: number, id: string, name: string) => {
+    const dist = p.distanceTo(cam.position)
+    ndc.copy(p).project(cam)
+    const share = size / (dist * Math.tan((cam.fov * Math.PI) / 360) * 2)
+    const slack = Math.min(1.5, 0.75 + share * 0.5)
+    if (ndc.z < 1 && Math.abs(ndc.x) < slack && Math.abs(ndc.y) < slack) list.push({ id, name, share: Math.min(1.5, share) })
+  }
+  for (const g of sim.giants) if (g.awake) for (const z of [-900, 0, 700]) look(fromGiant(g, 0, 0, z), 1100 * g.scale, 'giant', 'Giant')
+  for (const d of sim.drifters) look(d.pos, d.size * 2.4, 'drifter', 'Drifter')
+  for (const h of sim.hunters) look(h.pos, 44, 'hunter', 'Hunter')
+  for (const l of sim.lamps) look(l.pos, 1500 * l.scale, 'lamp', 'Lamp')
+  return list.sort((a, b) => b.share - a.share)
+}
+export function photographed(cam: PerspectiveCamera) {
+  const best = subjects(cam)
+  const good = best.filter((s) => s.share > (s.id === 'giant' ? 0.22 : 0.07))
+  for (const id of new Set(good.map((s) => s.id))) discover(`${id}.portrait`)
+  if (good.some((s) => s.id === 'giant')) reach('photo')
+  else if (best.length && !good.length) useGame.getState().toast({ title: `${best[0].name}, too far away`, text: 'Get closer so it fills more of the picture.' })
+  return good[0]?.name ?? layerAt(sim.craft.pos.y).name
+}
+
+function recover() {
+  const { craft } = sim
+  const g = sim.giants[0]
+  craft.hull = 1; craft.heat = 0; craft.overheated = false; craft.fold = 0
+  craft.pos.copy(g.awake ? fromGiant(g, 700, 700, 900) : start)
+  craft.quat.identity()
+  craft.vel.set(0, 0, -170)
+  useGame.getState().toast({ title: 'Aircraft lost', text: 'Back near the herd. Watch the heat and the hull when you go deep.' })
+}
+
+let left = 0, hudAt = 0
+export function stepSim(frame: number) {
+  const g = useGame.getState()
+  const dt = Math.min(frame, 0.1)
+  const flying = g.screen === 'fly'
+  const { craft } = sim
+  sim.fade += ((sim.dying > 0 ? 0 : 1) - sim.fade) * (1 - Math.exp(-dt * (sim.dying > 0 ? 4 : 1.6)))
+  if (g.screen === 'pause' || g.screen === 'guide') return
+  sim.time += dt
+  sim.tod = advanceTime(sim.tod, dt * sim.timeSpeed)
+
+  sim.wind.set(0, 0, 0)
+  sim.rising = liftAt(craft.pos.x, craft.pos.y, craft.pos.z)
+  sim.wind.y = sim.rising
+  const rough = cloudAt(craft.pos.x, craft.pos.y, craft.pos.z) + (craft.pos.y < -5000 ? 0.7 : 0)
+  const t = sim.time
+  sim.wind.x += Math.sin(t * 1.7) * rough * 9
+  sim.wind.y += Math.sin(t * 2.3 + 1) * rough * 11
+  stepGiants(dt)
+
+  if (sim.dock) {
+    const k = sim.dock
+    k.t = Math.min(1, k.t + dt / 2.8)
+    const s = k.t * k.t * (3 - 2 * k.t)
+    padSpot(k.giant, tmp)
+    k.from.addScaledVector(k.giant.vel, dt)
+    craft.pos.lerpVectors(k.from, tmp, s)
+    craft.pos.y += Math.sin(k.t * Math.PI) * 14
+    craft.quat.slerpQuaternions(k.fromQuat, k.giant.quat, s)
+    craft.vel.copy(k.giant.vel)
+    craft.fold += (0 - craft.fold) * dt * 3
+    craft.heat = Math.max(0, craft.heat - dt * 0.2)
+    craft.hull = Math.min(1, craft.hull + dt * 0.15)
+    craft.thrust = 0; craft.boosting = false; craft.overheated = false
+    k.giant.mood = Math.min(1, k.giant.mood + dt * 0.02)
+    if (k.t === 1) { discover('giant.land'); reach('land') }
+    left = 0
+  } else {
+    sim.controls.assist = g.assist
+    left += dt
+    const u = flying ? sim.controls : demo()
+    while (left >= flightTuning.step) {
+      stepFlight(craft, u, sim.wind, flightTuning.step, g.sandbox)
+      left -= flightTuning.step
+    }
+  }
+  sim.speed = craft.vel.length()
+  stepDrifters(dt)
+  stepHunters(dt)
+  stepDeep(dt)
+
+  if (sim.answer && sim.time > sim.answer.at) {
+    const a = sim.answer
+    sim.answer = null
+    if (a.who === 'giant' && a.giant) {
+      a.giant.sang = 0
+      a.giant.mood = Math.min(1, a.giant.mood + herdTuning.callCalm)
+      play('giant', a.giant.pos)
+      sim.rumble.low = 0.8
+      sim.giants.forEach((o, i) => { if (o !== a.giant && o.awake) o.sang = -1.5 - i })
+      discover('giant.song')
+      reach('call')
+    } else { play('drifter'); discover('drifter.song') }
+  }
+  if (flying) {
+    if (sim.rising > 18) {
+      sim.timers.column += dt
+      if (sim.timers.climbFrom === 0 || craft.boosting) sim.timers.climbFrom = craft.pos.y
+      if (sim.timers.column > 1.5) discover('mote.sample')
+      if (sim.timers.column > 3.5) reach('column')
+      if (craft.pos.y - sim.timers.climbFrom > 1000) discover('mote.ride')
+    } else if (sim.rising < 5) { sim.timers.column = Math.max(0, sim.timers.column - dt); sim.timers.climbFrom = 0 }
+    if (craft.fold > 0.8 && sim.speed > 300) { reach('dive'); sim.timers.soar = craft.pos.y }
+    if (craft.fold < 0.3 && craft.pos.y > sim.timers.soar + 260 && craft.vel.y > 5) reach('soar')
+    if (goals[g.goal].id === 'find' && sim.giants[0].roll === 0) reach('find')
+    if (craft.hull <= 0 && sim.dying === 0) { sim.dying = 1.6; play('bump', undefined, 1) }
+  }
+  if (sim.dying > 0) { sim.dying -= dt; if (sim.dying <= 0) { sim.dying = 0; recover() } }
+  sim.shake = Math.max(0, sim.shake - dt * 1.4)
+  if (craft.load > 1.02 && !sim.dock) sim.rumble.high = Math.max(sim.rumble.high, 0.25)
+  if (craft.boosting) sim.rumble.low = Math.max(sim.rumble.low, 0.22)
+
+  hudAt -= dt
+  if (hudAt <= 0) {
+    hudAt = 0.1
+    g.set({
+      hud: {
+        speed: Math.round(sim.speed), height: Math.round(craft.pos.y / 10) * 10, layer: layerAt(craft.pos.y).name, heat: craft.heat, hull: craft.hull,
+        overheated: craft.overheated, stall: craft.load > 1.05 && !sim.dock, ...moods(), canLand: canLand(), docked: !!sim.dock && sim.dock.t === 1, rising: sim.rising,
+      },
+    })
+  }
+}
+
+const easy = idleControls()
+/** Behind the title screen the aircraft flies itself. */
+function demo() {
+  easy.roll = Math.sin(sim.time * 0.23) * 0.4
+  easy.pitch = (900 - sim.craft.pos.y) * 0.0006 - attitude(sim.craft.quat).pitch * 0.6
+  return easy
+}
+
+/** Where the current goal is, if it is a place. */
+export function goalSpot(id: string): Vector3 | null {
+  if (id === 'column') {
+    const c = thermalsNear(sim.craft.pos.x, sim.craft.pos.z, 1)[0]
+    return tmp2.set(c.x, Math.min(1800, Math.max(-800, sim.craft.pos.y)), c.z)
+  }
+  if (id === 'find' || id === 'photo' || id === 'call') return tmp2.copy(sim.giants[0].pos)
+  if (id === 'land') return padSpot(sim.giants[0], tmp2)
+  if (id === 'free' && sim.nearest.d > 9000) return tmp2.copy(sim.giants[0].pos)
+  return null
+}
+
+export function goTo(place: 'herd' | 'haze' | 'brown' | 'storm' | 'dark') {
+  const { craft } = sim
+  sim.dock = null
+  craft.heat = 0; craft.hull = 1; craft.quat.identity(); craft.vel.set(0, 0, -160)
+  const g = sim.giants[0]
+  if (place === 'herd') craft.pos.copy(g.pos).add(tmp.set(900, 450, 2300))
+  else craft.pos.y = { haze: 4600, brown: -2700, storm: -5800, dark: -8300 }[place]
+  sim.hunt.timer = 0
+}
+craftStart()
+function craftStart() { sim.craft.pos.copy(start) }

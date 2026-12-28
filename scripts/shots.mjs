@@ -1,0 +1,46 @@
+// Pictures of set scenes with no window: node scripts/shots.mjs [name...]. Needs `npm run dev` on port 5173.
+import { mkdirSync } from 'node:fs'
+import { chromium } from 'playwright-core'
+
+const scenes = {
+  title: { wait: 1500, run: '' },
+  start: { run: 'fly(); sim.tod=.05' },
+  noon: { run: 'fly(); sim.tod=.2; sim.craft.pos.set(3000,1800,2000)' },
+  giant: { run: `fly(4); wake(); sim.tod=.13; const g=sim.giants[0]; sim.craft.pos.copy(g.pos); sim.craft.pos.x+=1500; sim.craft.pos.y+=500; sim.craft.pos.z+=2300; sim.look.yaw=.35` },
+  eye: { run: `fly(4); wake(); sim.tod=.16; const g=sim.giants[0]; sim.craft.pos.copy(g.pos); sim.craft.pos.x+=520; sim.craft.pos.y+=60; sim.craft.pos.z-=1050; sim.look.yaw=.95; sim.drag=1` },
+  back: { run: `fly(4); wake(); sim.tod=.1; const g=sim.giants[0]; g.mood=1; sim.craft.pos.copy(g.pos); sim.craft.pos.y+=380; sim.craft.pos.z+=300; sim.craft.pos.x+=20` },
+  column: { run: `fly(); sim.tod=.15; const t=near(); sim.craft.pos.set(t.x+300,600,t.z+1500)` },
+  night: { run: `fly(4); wake(); sim.tod=.7; const g=sim.giants[0]; g.sang=2; g.mood=1; sim.craft.pos.copy(g.pos); sim.craft.pos.x+=1300; sim.craft.pos.y+=350; sim.craft.pos.z+=1900; sim.look.yaw=.4` },
+  sunset: { run: `fly(4); wake(); sim.tod=.47; sim.craft.pos.set(0,1500,-3000); sim.look.yaw=1.2` },
+  brown: { run: `fly(4); sim.tod=.2; sim.craft.pos.set(9000,-2700,4000); sim.hunt.timer=9` },
+  storm: { run: `fly(4); sim.tod=.2; sim.craft.pos.set(0,-6100,0)` },
+  haze: { run: `fly(4); sim.tod=.06; sim.craft.pos.set(0,5200,0); sim.look.pitch=-.25` },
+}
+const names = process.argv.slice(2).filter((a) => !a.startsWith('-'))
+const [w, h] = (process.env.SIZE ?? '960x540').split('x').map(Number)
+mkdirSync('shots', { recursive: true })
+const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const page = await browser.newPage({ viewport: { width: w, height: h } })
+page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(m.type(), m.text().slice(0, 900)) })
+page.on('pageerror', (e) => console.log('pageerror', e.message))
+for (const name of names.length ? names : Object.keys(scenes)) {
+  await page.goto(process.env.URL ?? 'http://localhost:5173/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  await page.waitForSelector('canvas', { timeout: 60000 })
+  await page.waitForTimeout(800)
+  await page.evaluate(async (run) => {
+    const { thermalsNear } = await import('/src/game/sky.ts')
+    const near = () => thermalsNear(0, -4000, 1)[0]
+    const fly = (goal = 0) => window.game.getState().set({ screen: 'fly', goal, quality: 'medium' })
+    const wake = () => { const g = window.sim.giants[0]; g.awake = true; g.roll = 0; g.eye = 1; g.glow = 1 }
+    window.sim.fade = 1
+    void near; void fly; void wake
+    // eslint-disable-next-line no-eval
+    eval(`(() => { const sim = window.sim; ${run} })()`)
+  }, scenes[name].run)
+  await page.waitForTimeout(scenes[name].wait ?? 3500)
+  await page.screenshot({ path: `shots/${name}.png` })
+  console.log(name, await page.evaluate(() => `${window.sim.time.toFixed(1)}s scale ${window.sim.renderScale.toFixed(2)}`))
+}
+await browser.close()

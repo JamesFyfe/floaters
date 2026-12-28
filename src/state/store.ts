@@ -1,0 +1,74 @@
+import { create } from 'zustand'
+import type { Quality } from '../config/tuning.ts'
+
+export type Device = 'pad' | 'keys' | 'touch'
+export type Screen = 'title' | 'fly' | 'pause' | 'guide'
+export type Hud = {
+  speed: number; height: number; layer: string; heat: number; hull: number; overheated: boolean
+  stall: boolean; mood: number | null; moodWord: string; canLand: boolean; docked: boolean; rising: number
+}
+export type Toast = { id: number; title: string; text?: string; insight?: number }
+export type Photo = { id: number; src: string; caption: string }
+
+const key = 'jupiter-skies'
+type Saved = { quality: Quality; invert: boolean; volume: number; assist: boolean; sandbox: boolean; found: string[]; goal: number; rumble: boolean }
+function load(): Partial<Saved> {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Saved>
+  } catch {
+    return {}
+  }
+}
+const saved = load()
+const touchFirst = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+
+export type Game = {
+  screen: Screen
+  device: Device
+  quality: Quality
+  invert: boolean
+  volume: number
+  assist: boolean
+  sandbox: boolean
+  rumble: boolean
+  found: string[]
+  goal: number
+  hud: Hud
+  toasts: Toast[]
+  photos: Photo[]
+  marker: { x: number; y: number; on: boolean; far: number; behind: boolean } | null
+  set: (part: Partial<Game>) => void
+  toast: (t: Omit<Toast, 'id'>) => void
+}
+let toastId = 0
+export const useGame = create<Game>((set) => ({
+  screen: 'title',
+  device: touchFirst ? 'touch' : 'keys',
+  quality: saved.quality ?? (touchFirst ? 'low' : 'high'),
+  invert: saved.invert ?? false,
+  volume: saved.volume ?? 0.8,
+  assist: saved.assist ?? true,
+  sandbox: saved.sandbox ?? false,
+  rumble: saved.rumble ?? true,
+  found: saved.found ?? [],
+  goal: saved.goal ?? 0,
+  hud: { speed: 150, height: 700, layer: 'Cloud tops', heat: 0, hull: 1, overheated: false, stall: false, mood: null, moodWord: '', canLand: false, docked: false, rising: 0 },
+  toasts: [],
+  photos: [],
+  marker: null,
+  set,
+  toast: (t) => {
+    const id = ++toastId
+    set((s) => ({ toasts: [...s.toasts.slice(-2), { ...t, id }] }))
+    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })), t.text ? 7000 : 3800)
+  },
+}))
+
+useGame.subscribe((s, was) => {
+  if (s.quality === was.quality && s.invert === was.invert && s.volume === was.volume && s.assist === was.assist
+    && s.sandbox === was.sandbox && s.rumble === was.rumble && s.found === was.found && s.goal === was.goal) return
+  try {
+    const { quality, invert, volume, assist, sandbox, found, goal, rumble } = s
+    localStorage.setItem(key, JSON.stringify({ quality, invert, volume, assist, sandbox, found, goal, rumble } satisfies Saved))
+  } catch { /* private browsing: play without saving */ }
+})

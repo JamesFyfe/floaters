@@ -1,0 +1,165 @@
+import { useFrame } from '@react-three/fiber'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, ShapeGeometry, Shape, ExtrudeGeometry, Vector2, Vector3 } from 'three'
+import { sim } from '../game/sim.ts'
+import { air, craftUniform } from './air.ts'
+import { nearLayer } from './Pipeline.tsx'
+
+const wingLong = 7.4
+function wing(side: 1 | -1) {
+  const s = new Shape()
+  s.moveTo(0, -1.35)
+  s.quadraticCurveTo(3.4, -0.5, wingLong, 1.15)
+  s.lineTo(wingLong + 0.35, 1.75)
+  s.quadraticCurveTo(4.2, 1.15, 2.4, 1.3)
+  s.lineTo(0, 1.75)
+  s.closePath()
+  const g = new ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.06, bevelSegments: 2, curveSegments: 14 })
+  g.rotateX(Math.PI / 2)
+  g.scale(side, 1, 1)
+  // Thinner and curved up toward the tip.
+  const p = g.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.abs(p.getX(i)) / wingLong
+    p.setY(i, p.getY(i) * (1 - t * 0.6) + t ** 3 * 0.75)
+  }
+  g.computeVertexNormals()
+  return g
+}
+function flat(points: [number, number][]) {
+  return new ShapeGeometry(new Shape(points.map(([x, y]) => new Vector2(x, y))))
+}
+
+const trailPoints = 70
+function makeTrail() {
+  const g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(new Float32Array(trailPoints * 6), 3))
+  g.setAttribute('color', new BufferAttribute(new Float32Array(trailPoints * 8), 4))
+  const index: number[] = []
+  for (let i = 0; i < trailPoints - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
+  g.setIndex(index)
+  return g
+}
+
+const tip = new Vector3(), side = new Vector3(), q = new Quaternion(), c = new Color()
+
+export function Aircraft() {
+  const root = useRef<Group>(null), left = useRef<Group>(null), right = useRef<Group>(null), flame = useRef<Mesh>(null)
+  const sun = useRef<DirectionalLight>(null), sky = useRef<HemisphereLight>(null)
+  const parts = useMemo(() => {
+    const body = new LatheGeometry([[0, -4.6], [0.16, -4.35], [0.42, -3.5], [0.62, -2.2], [0.72, -0.6], [0.7, 1], [0.58, 2.4], [0.44, 3.4], [0.4, 3.7], [0.3, 3.7]].map(([x, y]) => new Vector2(x, y)), 26)
+    body.rotateX(Math.PI / 2); body.scale(1.12, 0.92, 1)
+    const glass = new LatheGeometry([[0, -1.5], [0.24, -1.2], [0.4, -0.4], [0.38, 0.5], [0.2, 1.3], [0, 1.6]].map(([x, y]) => new Vector2(x, y)), 18)
+    glass.rotateX(Math.PI / 2)
+    const fin = flat([[0, 0], [1.6, 0], [2.3, 1.5], [1.75, 1.55]])
+    const tail = flat([[0, 0], [1.9, 0.75], [1.95, 1.25], [0, 1.15]])
+    const nozzle = new LatheGeometry([[0.34, 0], [0.42, 0.25], [0.36, 0.7]].map(([x, y]) => new Vector2(x, y)), 20)
+    nozzle.rotateX(Math.PI / 2)
+    const jet = new LatheGeometry([[0.3, 0], [0.26, 0.6], [0.14, 2], [0, 4]].map(([x, y]) => new Vector2(x, y)), 14)
+    jet.rotateX(Math.PI / 2)
+    return { body, glass, fin, tail, nozzle, jet, wingR: wing(1), wingL: wing(-1), stripe: flat([[4.6, 0.02], [5.5, 0.38], [5.7, 1.05], [4.75, 0.98]]) }
+  }, [])
+  const mats = useMemo(() => ({
+    white: new MeshStandardMaterial({ color: '#efeae0', roughness: 0.42, metalness: 0.1, side: DoubleSide }),
+    red: new MeshStandardMaterial({ color: '#d4482a', roughness: 0.5, side: DoubleSide }),
+    dark: new MeshStandardMaterial({ color: '#2c2b2e', roughness: 0.5, metalness: 0.5, side: DoubleSide }),
+    glass: new MeshStandardMaterial({ color: '#20323f', roughness: 0.08, metalness: 0.7 }),
+    jet: new MeshBasicMaterial({ color: '#ffb46b', transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false }),
+    trail: new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide }),
+  }), [])
+  const trails = useMemo(() => [makeTrail(), makeTrail()], [])
+  const history = useMemo(() => [0, 1].map(() => [] as { p: Vector3; a: number }[]), [])
+  useLayoutEffect(() => {
+    root.current?.traverse((o) => o.layers.set(nearLayer))
+    sun.current?.layers.enableAll(); sky.current?.layers.enableAll()
+  }, [])
+
+  useFrame(({ camera }, dt) => {
+    const { craft } = sim
+    craftUniform.value.copy(craft.pos)
+    if (!root.current || !left.current || !right.current) return
+    root.current.visible = !sim.nose
+    root.current.position.copy(craft.pos)
+    root.current.quaternion.copy(craft.quat)
+    const f = craft.fold, s = f * f * (3 - 2 * f)
+    const flex = Math.min(0.16, craft.load * 0.07) * (1 - s)
+    const roll = craft.rates.z * 0.05
+    right.current.rotation.set(0, -s * 1.12, flex - roll); left.current.rotation.set(0, s * 1.12, -flex - roll)
+    if (flame.current) {
+      const t = craft.thrust
+      flame.current.scale.set(0.6 + t * 0.7, 0.6 + t * 0.7, 0.15 + t * 1.6 + Math.random() * 0.12)
+      mats.jet.opacity = 0.15 + t * 0.8
+      mats.jet.color.set(craft.overheated ? '#ff3a14' : '#ffb46b')
+    }
+    // Light matched to the sky at this height.
+    const depth = Math.exp(Math.min(0, craft.pos.y + 300) / 2600)
+    if (sun.current) {
+      const k = air.uKeyColor.value
+      sun.current.position.copy(craft.pos).addScaledVector(air.uKey.value, 50)
+      sun.current.target.position.copy(craft.pos); sun.current.target.updateMatrixWorld()
+      sun.current.color.setRGB(k.x, k.y, k.z); sun.current.intensity = 0.55 * depth
+    }
+    if (sky.current) {
+      const a = air.uAmbient.value, h = air.uHorizon.value, lit = Math.exp(Math.min(0, craft.pos.y + 300) / 3600)
+      sky.current.color.setRGB(a.x, a.y, a.z)
+      sky.current.groundColor.copy(c.setRGB(h.x * 0.7, h.y * 0.55, h.z * 0.42))
+      sky.current.intensity = 1.5 * lit + 0.12
+    }
+
+    // Vapour from the wing tips when the wings work hard, streaks when folded and fast.
+    history.forEach((list, i) => {
+      const sgn = i ? -1 : 1
+      const a = -sgn * s * 1.12
+      tip.set(wingLong, 0.7, 1.5)
+      const x = tip.x * Math.cos(a * sgn) + tip.z * Math.sin(a * sgn), z = -tip.x * Math.sin(a * sgn) + tip.z * Math.cos(a * sgn)
+      tip.set(sgn * (0.5 + x), tip.y, z).applyQuaternion(craft.quat).add(craft.pos)
+      const strength = sim.dock ? 0 : Math.min(1, Math.max(0, craft.load - 0.42) * 1.3 + Math.max(0, sim.speed - 230) / 190 + (craft.boosting ? 0.35 : 0))
+      if (dt > 0) {
+        list.unshift({ p: tip.clone(), a: strength })
+        if (list.length > trailPoints) list.pop()
+      }
+      const pos = trails[i].attributes.position as BufferAttribute, col = trails[i].attributes.color as BufferAttribute
+      const bright = 0.25 + 0.75 * air.uDay.value * depth
+      for (let k = 0; k < trailPoints; k++) {
+        const h = list[Math.min(k, list.length - 1)], n = list[Math.min(k + 1, list.length - 1)]
+        side.copy(h.p).sub(n.p).cross(tip.copy(camera.position).sub(h.p)).normalize().multiplyScalar(0.05 + k * 0.006)
+        pos.setXYZ(k * 2, h.p.x - craft.pos.x + side.x, h.p.y - craft.pos.y + side.y, h.p.z - craft.pos.z + side.z)
+        pos.setXYZ(k * 2 + 1, h.p.x - craft.pos.x - side.x, h.p.y - craft.pos.y - side.y, h.p.z - craft.pos.z - side.z)
+        const al = h.a * (1 - k / trailPoints) ** 1.5 * 0.55
+        col.setXYZW(k * 2, bright, bright, bright, al); col.setXYZW(k * 2 + 1, bright, bright, bright, al)
+      }
+      pos.needsUpdate = col.needsUpdate = true
+    })
+    trailRoot.current?.position.copy(craft.pos)
+    if (trailRoot.current) trailRoot.current.visible = !sim.nose
+    q.identity()
+  })
+  const trailRoot = useRef<Group>(null)
+
+  return (
+    <>
+      <directionalLight ref={sun} />
+      <hemisphereLight ref={sky} />
+      <group ref={trailRoot}>
+        {trails.map((g, i) => <mesh key={i} geometry={g} material={mats.trail} frustumCulled={false} layers={nearLayer} />)}
+      </group>
+      <group ref={root}>
+        <mesh geometry={parts.body} material={mats.white} />
+        <mesh geometry={parts.glass} material={mats.glass} position={[0, 0.52, -1.7]} scale={[0.92, 0.8, 1]} />
+        <mesh geometry={parts.nozzle} material={mats.dark} position={[0, 0, 3.5]} />
+        <mesh ref={flame} geometry={parts.jet} material={mats.jet} position={[0, 0, 4]} />
+        <mesh geometry={parts.fin} material={mats.red} position={[0, 0.45, 1.9]} rotation={[0, -Math.PI / 2, 0]} />
+        <mesh geometry={parts.tail} material={mats.white} position={[0.35, 0.1, 2.3]} rotation={[Math.PI / 2, 0, 0]} />
+        <mesh geometry={parts.tail} material={mats.white} position={[-0.35, 0.1, 2.3]} rotation={[Math.PI / 2, 0, 0]} scale={[-1, 1, 1]} />
+        <group ref={right} position={[0.5, 0.08, -0.3]}>
+          <mesh geometry={parts.wingR} material={mats.white} />
+          <mesh geometry={parts.stripe} material={mats.red} position={[0, 0.33, 0]} rotation={[Math.PI / 2, -0.09, 0]} />
+        </group>
+        <group ref={left} position={[-0.5, 0.08, -0.3]}>
+          <mesh geometry={parts.wingL} material={mats.white} />
+          <mesh geometry={parts.stripe} material={mats.red} position={[0, 0.33, 0]} rotation={[Math.PI / 2, 0.09, 0]} scale={[-1, 1, 1]} />
+        </group>
+      </group>
+    </>
+  )
+}

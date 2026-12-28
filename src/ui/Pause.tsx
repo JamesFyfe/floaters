@@ -1,0 +1,61 @@
+import { useEffect, useRef, useState } from 'react'
+import { qualityPresets, type Quality } from '../config/tuning.ts'
+import { prompts } from '../game/input.ts'
+import { goTo, sim } from '../game/sim.ts'
+import { setLight } from '../scene/air.ts'
+import { useGame } from '../state/store.ts'
+
+const places = [['herd', 'The herd'], ['haze', 'High haze'], ['brown', 'Brown canyons'], ['storm', 'Storm layer'], ['dark', 'The hot dark']] as const
+const times = [['Dawn', 0.03], ['Noon', 0.22], ['Sunset', 0.455], ['Night', 0.7]] as const
+
+export function Pause() {
+  const s = useGame()
+  const first = useRef<HTMLButtonElement>(null)
+  const [, redraw] = useState(0)
+  useEffect(() => first.current?.focus(), [])
+  const p = prompts[s.device]
+  const back = () => s.set({ screen: 'fly' })
+  const Check = ({ k, label }: { k: 'invert' | 'assist' | 'rumble' | 'sandbox'; label: string }) => (
+    <label className="check"><input type="checkbox" checked={s[k]} onChange={(e) => s.set({ [k]: e.target.checked })} />{label}</label>
+  )
+  return (
+    <div className="sheet pause" data-menu>
+      <header>
+        <h1>Paused</h1>
+        <button ref={first} className="main" onClick={back}>Back to flying</button>
+        <button onClick={() => s.set({ screen: 'guide' })}>Field guide</button>
+      </header>
+      <div className="cols">
+        <section>
+          <h2>Settings</h2>
+          <div className="pick" role="group" aria-label="Graphics">
+            <span>Graphics</span>
+            {(Object.keys(qualityPresets) as Quality[]).map((q) => <button key={q} aria-pressed={s.quality === q} onClick={() => { sim.renderScale = 1; s.set({ quality: q }) }}>{qualityPresets[q].label}</button>)}
+          </div>
+          <label className="slide"><span>Volume</span><input type="range" min={0} max={1} step={0.01} value={s.volume} onChange={(e) => s.set({ volume: Number(e.target.value) })} /></label>
+          <Check k="invert" label="Invert pitch: push forward to climb" />
+          <Check k="assist" label="Assisted flight" />
+          <Check k="rumble" label="Controller rumble" />
+          <h2>Time of day</h2>
+          <div className="pick">{times.map(([n, t]) => <button key={n} onClick={() => { sim.tod = t; setLight(t, sim.time); redraw((x) => x + 1) }}>{n}</button>)}</div>
+          <h2>Go to</h2>
+          <div className="pick">{places.map(([id, n]) => <button key={id} onClick={() => { goTo(id); back() }}>{n}</button>)}</div>
+          <Check k="sandbox" label="Sandbox: no overheating, no damage" />
+        </section>
+        <section>
+          <h2>Controls</h2>
+          <table>
+            <tbody>
+              {([
+                [s.device === 'pad' ? 'Left stick' : s.device === 'keys' ? 'W A S D or arrows' : 'Left thumb', 'Steer. Pull back to climb'],
+                [p.fold, 'Fold wings: hold to dive'], [p.boost, 'Boost: hold'], [s.device === 'pad' ? 'Right stick' : s.device === 'keys' ? 'Drag the mouse' : p.camera, 'Look around'],
+                [p.photo, 'Take a photo'], [p.call, 'Call to a creature'], [p.land, 'Land and launch'], [p.camera, 'Switch camera'], [p.guide, 'Field guide'],
+                [s.device === 'pad' ? 'L3' : s.device === 'keys' ? 'H' : 'Settings', 'Assisted or manual flight'],
+              ] as [string, string][]).map(([k, t], i) => <tr key={i}><td><kbd>{k}</kbd></td><td>{t}</td></tr>)}
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+  )
+}
