@@ -6,7 +6,7 @@ import { cloudAt, spotDistance } from '../game/sky.ts'
 import { useGame } from '../state/store.ts'
 import { Music } from './music.ts'
 import { between, clamp, filterOf, gainOf, makeNoise, makeRoom, panOf, pluck, thump, whoosh, type Bus } from './synth.ts'
-import { drifterChatter, found, giantSong, hunterCry, playerCall, settle, shutter, thunder, type Live, type Place } from './voices.ts'
+import { deepAnswer, drifterChatter, drum, flutter, found, giantSong, hunterCry, netHarp, playerCall, settle, shutter, thunder, type Live, type Place } from './voices.ts'
 
 const v = new Vector3(), inv = new Quaternion()
 
@@ -112,6 +112,12 @@ class GameAudio {
       case 'shutter': shutter(c, life, noise); break
       case 'found': found(c, life, chord.tune); break
       case 'dock': settle(c, life, chord.tune, chord.bass); this.music.wake(); break
+      case 'flutter': flutter(c, life, noise, t, this.place(x.at, cam, 5000)); break
+      case 'deep': deepAnswer(c, life, t, chord.bass); this.music.wake(); break
+      case 'net': netHarp(c, life, t, chord.tune, this.place(x.at, cam, 3000), x.power ?? 1); break
+      case 'veil': [0, 1, 2].forEach((i) => pluck(c, life, t + i * 0.22, chord.tune[(i * 2) % chord.tune.length] + 12, 0.022 * (x.power ?? 1), { pan: (i - 1) * 0.5, long: 4, soft: 2, wet: 1 })); break
+      case 'lamp': pluck(c, life, t, chord.tune[0] - 12, 0.04 * this.place(x.at, cam, 5000).near, { pan: this.place(x.at, cam, 5000).pan, long: 4, soft: 2, wet: 1 }); break
+      case 'drum': drum(c, life, t, chord.bass, this.place(x.at, cam, 5000), x.power ?? 1); break
       case 'fit': pluck(c, life, t, chord.tune[0], 0.08); pluck(c, life, t + 0.12, chord.tune[2], 0.08); break
       case 'launch': whoosh(c, life, noise, t, { long: 2, level: 0.42, from: 240, to: 950, rise: 0.5 }); break
       case 'bump': {

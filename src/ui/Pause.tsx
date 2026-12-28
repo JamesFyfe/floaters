@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { qualityPresets, type Quality } from '../config/tuning.ts'
 import { prompts } from '../game/input.ts'
+import { moments, show } from '../game/life/events.ts'
 import { goTo, sim } from '../game/sim.ts'
 import { setLight } from '../scene/air.ts'
 import { useGame } from '../state/store.ts'
@@ -41,6 +42,8 @@ export function Pause() {
           <div className="pick">{times.map(([n, t]) => <button key={n} onClick={() => { sim.tod = t; setLight(t, sim.time); redraw((x) => x + 1) }}>{n}</button>)}</div>
           <h2>Go to</h2>
           <div className="pick">{places.map(([id, n]) => <button key={id} onClick={() => { goTo(id); back() }}>{n}</button>)}</div>
+          <h2>Moments</h2>
+          <div className="pick">{moments.map(([id, n]) => <button key={id} onClick={() => { show(id); setLight(sim.tod, sim.time); back() }}>{n}</button>)}</div>
           <Check k="sandbox" label="Sandbox: no overheating, no damage" />
         </section>
         <section>

@@ -1,12 +1,13 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import { AddEquation, BufferAttribute, CustomBlending, DoubleSide, GLSL3, Group, InstancedBufferAttribute, InstancedBufferGeometry, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3 } from 'three'
+import { AddEquation, BufferAttribute, CustomBlending, DoubleSide, GLSL3, Group, InstancedBufferAttribute, InstancedBufferGeometry, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3, Vector4 } from 'three'
 import { backHeight, giantHalf, giantLength } from '../game/giantShape.ts'
 import { rng } from '../game/noise.ts'
 import { sim } from '../game/sim.ts'
 import { air, linear, noiseTexture } from './air.ts'
 import { breathFragment, breathVertex, skimmerFragment, skimmerVertex } from './shaders/company.ts'
 
+const v = new Vector3(), up = new Vector3(0, 1, 0)
 const flocks = 7, each = 34, puffs = 30
 const ventU = 0.125
 
@@ -44,7 +45,7 @@ export function Company() {
     birds: skimmerGeometry(), breath: breathGeometry(),
     birdLooks: sim.giants.map(() => new ShaderMaterial({
       glslVersion: GLSL3, vertexShader: skimmerVertex, fragmentShader: skimmerFragment, side: DoubleSide,
-      uniforms: { ...air, uClock: { value: 0 }, uScale: { value: 1 }, uGlowTint: { value: linear('#7ff0dc') } },
+      uniforms: { ...air, uClock: { value: 0 }, uScale: { value: 1 }, uBody: { value: 0 }, uBurst: { value: 0 }, uSettle: { value: 0 }, uJoin: { value: new Vector4() }, uGather: { value: new Vector4() }, uGlowTint: { value: linear('#7ff0dc') } },
     })),
     breathLooks: sim.giants.map(() => new ShaderMaterial({
       glslVersion: GLSL3, vertexShader: breathVertex, fragmentShader: breathFragment, transparent: true, depthWrite: false,
@@ -58,13 +59,21 @@ export function Company() {
       const o = groups.current[i]
       if (!o) return
       const far = g.pos.distanceTo(sim.craft.pos)
-      o.visible = far < 16000
+      o.visible = far < 16000 && !g.absent
       o.position.copy(g.pos); o.scale.setScalar(g.scale)
       o.children[0].rotation.y = g.yaw
       o.children[1].quaternion.copy(g.quat)
-      o.children[1].visible = g.roll === 0
+      o.children[1].visible = g.roll === 0 && g.spin === 0 && g.doing !== 'fall'
       birdLooks[i].uniforms.uClock.value = sim.time + g.phase * 9
-      birdLooks[i].uniforms.uScale.value = g.scale
+      const u = birdLooks[i].uniforms
+      u.uScale.value = g.scale; u.uBody.value = sim.time + g.phase
+      u.uBurst.value = g.burst; u.uSettle.value = g.settle
+      // The aircraft, and the middle of the sunset flock, as seen from her.
+      v.copy(sim.craft.pos).sub(g.pos).applyAxisAngle(up, -g.yaw).divideScalar(g.scale)
+      u.uJoin.value.set(v.x, v.y, v.z, sim.dock ? 0 : g.join)
+      const lead = sim.giants[g.orbit ? 4 : 0]
+      v.copy(lead.pos).sub(g.pos); v.y += 1250
+      if (v.length() < 9000) { v.applyAxisAngle(up, -g.yaw).divideScalar(g.scale); u.uGather.value.set(v.x, v.y, v.z, g.gather) } else u.uGather.value.w = 0
       breathLooks[i].uniforms.uClock.value = sim.time + g.phase
     })
   })

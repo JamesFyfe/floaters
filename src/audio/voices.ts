@@ -144,3 +144,36 @@ export function settle(c: BaseAudioContext, bus: Bus, tune: number[], bass: numb
   const t = c.currentTime + 0.01
   ;[bass + 12, tune[1] - 12, tune[2] - 12, tune[1]].forEach((n, i) => pluck(c, bus, t + i * 0.2, n, 0.085, { pan: 0.25 - i * 0.15, long: 4.5, soft: 3.5, wet: 0.7 }))
 }
+
+/** Hundreds of small wings opening at once: a soft patter of air that spreads out and is gone. */
+export function flutter(c: BaseAudioContext, bus: Bus, noise: AudioBuffer, at: number, o: Place) {
+  for (let i = 0; i < 9; i++) whoosh(c, bus, noise, at + i * 0.085 + between(0, 0.03), { long: 0.16, level: 0.075 * o.near ** 1.5 * (1 - i / 11), from: 900, to: 380, type: 'bandpass', q: 0.8, pan: clamp(o.pan + between(-0.4, 0.4), -0.9, 0.9), wet: 0.4 })
+}
+
+/** Something too big to see, answering from below. More felt than heard. */
+export function deepAnswer(c: BaseAudioContext, bus: Bus, at: number, bass: number) {
+  ;[[bass, 0.16], [bass + 12, 0.07], [bass + 19, 0.025]].forEach(([note, level], i) => {
+    const osc = c.createOscillator(), g = gainOf(c, 0), t = at + i * 0.5
+    osc.frequency.setValueAtTime(hz(note) * 0.97, t)
+    osc.frequency.linearRampToValueAtTime(hz(note), t + 2.5)
+    g.gain.setValueAtTime(0, t)
+    g.gain.linearRampToValueAtTime(level, t + 2)
+    g.gain.setTargetAtTime(0, t + 3.4, 1.3)
+    osc.connect(g)
+    send(c, g, bus, 0.8, 0.9)
+    osc.start(t); osc.stop(t + 11)
+  })
+}
+
+/** The strands of a net, sounded one after another like a slow harp. */
+export function netHarp(c: BaseAudioContext, bus: Bus, at: number, tune: number[], o: Place, power: number) {
+  const notes = [...tune].sort((a, b) => a - b).slice(0, power > 0.6 ? 5 : 3)
+  notes.forEach((n, i) => pluck(c, bus, at + i * 0.13, n - 12, 0.05 * o.near * (0.5 + 0.5 * power), { pan: clamp(o.pan + (i - 2) * 0.12, -0.9, 0.9), long: 2.4, soft: 3, wet: 0.8 }))
+}
+
+/** A great skin struck once: a round low note and its ring. */
+export function drum(c: BaseAudioContext, bus: Bus, at: number, bass: number, o: Place, power: number) {
+  const f = hz(bass)
+  thump(c, bus, at, (0.2 + 0.25 * power) * o.near, f * 1.6, f, 1.3, 0.9)
+  pluck(c, bus, at, bass + 12, 0.04 * o.near, { pan: o.pan, long: 4, soft: 2, wet: 1 })
+}

@@ -1,4 +1,5 @@
 import { airGLSL } from './common.ts'
+import { padZ } from '../../game/giantShape.ts'
 
 /**
  * Skimmers: small flyers that live in the air round a Giant. Every one finds its own place from the clock
@@ -7,7 +8,9 @@ import { airGLSL } from './common.ts'
 export const skimmerVertex = /* glsl */ `
 in vec4 aBird;    // group, place in it (two numbers), size
 out vec3 vWorld; out vec3 vN; out float vTip; out float vTone;
-uniform float uClock; uniform float uScale;
+uniform float uClock; uniform float uScale; uniform float uBody;
+uniform float uBurst; uniform float uSettle; uniform vec4 uJoin; uniform vec4 uGather;
+float girth(float u) { return pow(max(sin(3.14159 * pow(u, .62)), 0.), .72) * (1. - .28 * u); }
 
 vec3 path(float t) {
   float g = aBird.x, turn = mod(g, 2.) * 2. - 1.;
@@ -17,16 +20,39 @@ vec3 path(float t) {
   float b = aBird.y * 6.283, r = 40. + 130. * aBird.z;
   float loose = 1. + .5 * sin(t * .21 + g);
   c += vec3(cos(b + t * .17) * r * loose, sin(b * 3. + t * .33) * r * .42, sin(b + t * .17) * r * 1.5);
-  return c + vec3(sin(t * .9 + b * 5.), sin(t * 1.1 + b * 7.), 0.) * 7.;
+  c += vec3(sin(t * .9 + b * 5.), sin(t * 1.1 + b * 7.), 0.) * 7.;
+  // At sunset all the flocks pour together into one shape that folds and stretches.
+  if (uGather.w > .001) {
+    float q = fract(aBird.y * 7.3 + g * .13) * 6.283, h = aBird.z - .5;
+    vec3 shape = vec3(sin(q + t * .16) * (420. + 230. * sin(t * .19 + q)), h * 330. + sin(q * 2. + t * .37) * 150., cos(q + t * .16) * (300. + 170. * cos(t * .23 + q * 2.)));
+    c = mix(c, uGather.xyz + shape, smoothstep(aBird.y * .3, aBird.y * .3 + .7, uGather.w));
+  }
+  // Two flocks take you in.
+  if (g < 1.5) c = mix(c, uJoin.xyz + vec3(cos(b + t * .3) * (50. + 130. * aBird.z), sin(b * 3. + t * .5) * 44., sin(b + t * .3) * (60. + 150. * aBird.z)) / uScale, uJoin.w);
+  // Alarm: up and out, all at once.
+  c += normalize(c * vec3(1., .5, 1.) + vec3(0., 1., 0.)) * uBurst * (260. + 420. * aBird.z) + vec3(0., 260., 0.) * uBurst;
+  // Night: down onto her back, each to its own place, clear of the landing ring.
+  float k = smoothstep(aBird.y * .55, aBird.y * .55 + .45, uSettle);
+  if (k > 0.) {
+    float u = .2 + .6 * fract(aBird.z * 5.1 + g * .37), w = (fract(aBird.y * 9.7 + g * .21) - .5) * 1.25, z = -1500. + u * 3000.;
+    if (abs(z - ${padZ.toFixed(1)}) < 90. && abs(w) < .35) w += .5;
+    float swim = sin(uBody * .42 - z * .0021) * 40. * (.25 + 2.4 * u * u);
+    c = mix(c, vec3(440. * girth(u) * w, 300. * girth(u) * sqrt(1. - w * w) + swim + 3. / uScale, z), k);
+  }
+  // Nobody flies into anybody: they part round the aircraft.
+  vec3 off = c - uJoin.xyz;
+  float room = length(off);
+  c += off / max(room, .01) * max(0., 34. / uScale - room);
+  return c;
 }
 
 void main() {
   vec3 here = path(uClock), next = path(uClock + .35);
-  vec3 f = normalize(next - here);
+  vec3 f = normalize(next - here + vec3(0., 0., -.02));
   vec3 bend = normalize(path(uClock + .7) - next) - f;
   vec3 up = normalize(vec3(0., 1., 0.) + bend * 7.), side = normalize(cross(f, up));
   up = cross(side, f);
-  float flapOn = smoothstep(-.35, .5, sin(uClock * .8 + aBird.y * 31.));
+  float flapOn = max(uBurst, smoothstep(-.35, .5, sin(uClock * .8 + aBird.y * 31.))) * (1. - uSettle);
   float beat = sin(uClock * (7.5 - aBird.w * .12) + aBird.y * 40.);
   float s = abs(position.x);
   float lift = s * s * (.16 + beat * .62 * flapOn);

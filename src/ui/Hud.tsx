@@ -46,7 +46,7 @@ export function Hud() {
         </div>
         <div className={hot ? 'bar hot' : 'bar'}><span>Heat</span><i><b style={{ transform: `scaleX(${hud.heat})` }} /></i></div>
         {hud.hull < 0.995 && <div className="bar hull"><span>Hull</span><i><b style={{ transform: `scaleX(${hud.hull})` }} /></i></div>}
-        {hud.mood !== null && <div className={`bar mood ${hud.moodWord.toLowerCase()}`}><span>{hud.moodWord}</span><i><b style={{ transform: `scaleX(${hud.mood})` }} /></i></div>}
+        {hud.mood !== null && <div className={`bar mood ${hud.moodWord.toLowerCase()}`}><span>{hud.who}, {hud.moodWord.toLowerCase()}</span><i><b style={{ transform: `scaleX(${hud.mood})` }} /></i></div>}
       </footer>
     </div>
   )

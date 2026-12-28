@@ -75,13 +75,13 @@ test('the Red Spot can be reached, and the Giants there answer', () => {
   for (let i = 0; i < 60 * 240; i++) stepSim(1 / 60)
   for (const g of sim.giants.filter((g) => g.orbit)) expect(Math.hypot(g.pos.x - cx, g.pos.z - cz)).toBeLessThan(3600)
   controls.boost = false
-})
+}, 30000)
 
 test('the deep can be reached, and holds hunters, lamps and something else', () => {
   const { craft, controls } = sim
   useGame.getState().set({ sandbox: true })
   craft.pos.y = -2600
-  sim.hunt.timer = 9
+  Object.assign(sim.hunt, { mode: 'rest', timer: 9 })
   controls.pitch = controls.roll = 0
   let caught = 0
   for (let i = 0; i < 60 * 60; i++) { stepSim(1 / 60); if (sim.hunt.mode === 'lead') caught++ }

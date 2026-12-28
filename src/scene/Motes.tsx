@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import { BufferAttribute, BufferGeometry, GLSL3, ShaderMaterial, Vector3, Vector4 } from 'three'
 import { qualityPresets, thermalTuning } from '../config/tuning.ts'
+import { foodIn } from '../game/life/world.ts'
 import { rng } from '../game/noise.ts'
 import { sim } from '../game/sim.ts'
 import { thermalsNear } from '../game/sky.ts'
@@ -49,6 +50,8 @@ void main() {
   vec3 p = w - uEye;
   float d = length(p);
   vA = smoothstep(7000., 2500., d) * smoothstep(6., 40., d) * smoothstep(0., 700., y) * smoothstep(span, span - 700., y) * c.z;
+  // Rarely, a whole column flashes in step.
+  vA *= 1. + 1.6 * pow(max(0., sin(uTime * 2.4)), 24.) * smoothstep(.93, .97, sin(uTime * .021 + c.x));
   vHue = fract(aSeed.w * 37.);
   gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * p, 1.);
   gl_PointSize = clamp((6. + 9. * fract(aSeed.w * 13.)) * 700. / d, 2.6, 34.) * uPx;
@@ -103,7 +106,7 @@ export function Motes() {
     u.uBright.value = sim.dock ? 0.4 : 0.85
     colMat.uniforms.uEye.value.copy(c)
     colMat.uniforms.uPx.value = gl.getPixelRatio()
-    thermalsNear(c.x, c.z, 4).forEach((t, i) => colMat.uniforms.uCols.value[i].set(t.x, t.z, t.strength, 0))
+    thermalsNear(c.x, c.z, 4).forEach((t, i) => colMat.uniforms.uCols.value[i].set(t.x, t.z, t.strength * (0.12 + 0.88 * foodIn(t, sim.time)) * (0.75 + 0.6 * sim.day.dawn), 0))
   })
   return (
     <>

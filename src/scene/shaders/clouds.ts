@@ -22,6 +22,7 @@ uniform float uGrow;   // step length for each metre of distance
 uniform vec2 uShift;   // where in its pixel each ray goes this frame
 uniform vec2 uSpot;
 uniform float uCloudTop;
+uniform vec4 uDome;     // cloud pushed up from below: where, how high, how wide
 ${airGLSL}
 ${rayGLSL}
 
@@ -39,6 +40,7 @@ float crease;   // how deep between lumps the last close look was: 0 in a fold, 
 
 float density(vec3 p, float lod, bool fine) {
   if (p.y > uCloudTop) return 0.;
+  if (uDome.z > 1.) { vec2 r = p.xz - uDome.xy; p.y -= uDome.z * exp(-dot(r, r) / (uDome.w * uDome.w)); }
   vec2 w = textureLod(uWeather, p.xz / 64000., 0.).rg;
   float d = 0.;
   vec2 rel = p.xz - uSpot;
