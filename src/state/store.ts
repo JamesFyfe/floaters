@@ -46,7 +46,7 @@ let toastId = 0
 export const useGame = create<Game>((set) => ({
   screen: 'title',
   device: touchFirst ? 'touch' : 'keys',
-  quality: saved.quality ?? (touchFirst ? 'low' : 'medium'),
+  quality: saved.quality ?? (touchFirst ? 'low' : 'high'),
   invert: saved.invert ?? false,
   volume: saved.volume ?? 0.8,
   assist: saved.assist ?? true,

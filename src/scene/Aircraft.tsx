@@ -41,7 +41,7 @@ function makeTrail() {
   return g
 }
 
-const tip = new Vector3(), side = new Vector3(), q = new Quaternion(), c = new Color()
+const tip = new Vector3(), side = new Vector3(), lastSide = new Vector3(), q = new Quaternion(), c = new Color()
 
 export function Aircraft() {
   const root = useRef<Group>(null), left = useRef<Group>(null), right = useRef<Group>(null), flame = useRef<Mesh>(null)
@@ -124,9 +124,14 @@ export function Aircraft() {
       }
       const pos = trails[i].attributes.position as BufferAttribute, col = trails[i].attributes.color as BufferAttribute
       const bright = 0.25 + 0.75 * air.uDay.value * depth
+      lastSide.set(0, 0, 0)
       for (let k = 0; k < trailPoints; k++) {
         const h = list[Math.min(k, list.length - 1)], n = list[Math.min(k + 1, list.length - 1)]
-        side.copy(h.p).sub(n.p).cross(tip.copy(camera.position).sub(h.p)).normalize().multiplyScalar(0.05 + k * 0.006)
+        side.copy(h.p).sub(n.p).cross(tip.copy(camera.position).sub(h.p)).normalize()
+        // Keep to one side all along, or the ribbon crosses itself where it passes the camera.
+        if (side.dot(lastSide) < 0) side.negate()
+        lastSide.copy(side)
+        side.multiplyScalar(0.05 + k * 0.006)
         pos.setXYZ(k * 2, h.p.x - craft.pos.x + side.x, h.p.y - craft.pos.y + side.y, h.p.z - craft.pos.z + side.z)
         pos.setXYZ(k * 2 + 1, h.p.x - craft.pos.x - side.x, h.p.y - craft.pos.y - side.y, h.p.z - craft.pos.z - side.z)
         const al = h.a * (1 - k / trailPoints) ** 1.5 * 0.55
