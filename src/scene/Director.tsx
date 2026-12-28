@@ -42,7 +42,8 @@ export function Director() {
       if (g.assist || title || sim.dock) {
         e.set(a.pitch * 0.86, -a.heading, -a.bank * 0.34, 'YXZ')
         chase.slerp(view.setFromEuler(e), 1 - Math.exp(-dt * 4.2))
-      } else followFree(chase, craft.quat, dt)
+        chaseRoll.speed = 0
+      } else followFree(chase, craft.quat, dt, chaseRoll)
       const yaw = sim.look.yaw + (title ? 0.75 + Math.sin(sim.time * 0.07) * 0.5 : 0)
       view.copy(chase).multiply(heading.setFromEuler(e.set(sim.look.pitch - (title ? 0.02 : 0), yaw, 0, 'YXZ')))
       const far = (title ? 24 : sim.dock ? 34 : 21) + Math.min(8, sim.speed * 0.014) + (craft.boosting ? 3 : 0)
@@ -104,5 +105,5 @@ export function Director() {
   }, -10)
   return null
 }
-const chase = new Quaternion()
+const chase = new Quaternion(), chaseRoll = { speed: 0 }
 let reach = 24

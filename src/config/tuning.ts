@@ -45,10 +45,10 @@ export const flightTuning = {
 export const cameraTuning = {
   follow: 6,
   /** Below this bank the view stays flat; by `fullBank` it rolls all the way with the aircraft. Radians. */
-  flatBank: 0.4,
-  fullBank: 1.25,
-  rollFlat: 3.5,
-  rollFull: 9,
+  flatBank: 0.24,
+  fullBank: 1.6,
+  /** How tightly the roll follows. It is eased in as well as out: lower is softer and trails further behind. */
+  rollEase: 7,
 } as const
 
 export const heatTuning = {
