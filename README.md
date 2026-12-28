@@ -32,6 +32,10 @@ The PS5 controller is the main one. Connect it, open the page and press any butt
 
 Phones and tablets get an on-screen stick and buttons.
 
+## The story so far
+
+The on-screen goals lead from a first dive to landing on a Giant, then to the Great Red Spot: a wall of cloud with a calm eye where every Giant gathers. The pause menu's "Go to" jumps to any of it. Sandbox turns off damage and overheating.
+
 ## Upgrades
 
 Finding things fills the field guide and earns Insight. Land on a Giant and open the guide to spend it on a stronger hull, engine cooling, boost, longer wings or a deeper voice. The hull opens the storm layer and the dark below it.
@@ -51,5 +55,6 @@ Finding things fills the field guide and earns Insight. Land on a Giant and open
 | `src/scene/shaders/` | Clouds, sky, creatures |
 | `src/audio/audio.ts` | All sound, made in the browser from oscillators and noise |
 | `scripts/shots.mjs` | Takes pictures of set scenes for checking changes |
+| `scripts/pad.mjs` | Checks the controls with a pretend PS5 controller |
 
 `sim` and `game` are in the browser console, for trying things while it runs.
