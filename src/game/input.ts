@@ -1,3 +1,4 @@
+import { stickTuning } from '../config/tuning.ts'
 import { useGame, type Device } from '../state/store.ts'
 import { call, landOrLaunch, sim } from './sim.ts'
 
@@ -72,12 +73,16 @@ export function toggleAssist() {
 }
 
 /** Dead zone, then a curve that is gentle near the middle. */
-export function stick(v: number) {
-  const dead = 0.1, a = Math.abs(v)
+function curve(v: number, gentle: number, power: number) {
+  const { dead, full } = stickTuning, a = Math.abs(v)
   if (a < dead) return 0
-  const t = Math.min(1, (a - dead) / (0.97 - dead))
-  return Math.sign(v) * (t * 0.45 + t * t * t * 0.55)
+  const t = Math.min(1, (a - dead) / (full - dead))
+  return Math.sign(v) * (t * gentle + t ** power * (1 - gentle))
 }
+/** For looking round and moving through menus. */
+export const stick = (v: number) => curve(v, 0.45, 3)
+/** For roll and pitch: gentler still, for small corrections. */
+export const flightStick = (v: number) => curve(v, stickTuning.gentle, stickTuning.power)
 
 let was: boolean[] = []
 let smoothX = 0, smoothY = 0, smoothYaw = 0, buzzed = 0, repeat = 0
@@ -113,8 +118,8 @@ export function readInput(dt: number) {
   const flip = g.invert ? -1 : 1
   const clamp = (v: number) => Math.max(-1, Math.min(1, v))
   // Pulling the stick back lifts the nose, as in an aircraft. Invert swaps it.
-  u.pitch = clamp(ly + smoothY + touch.y) * flip
-  u.roll = clamp(lx + smoothX + touch.x)
+  u.pitch = clamp((pad ? flightStick(pad.axes[1]) : 0) + smoothY + flightStick(touch.y)) * flip
+  u.roll = clamp((pad ? flightStick(pad.axes[0]) : 0) + smoothX + flightStick(touch.x))
   // The shoulder buttons are all or nothing too.
   const yaw = clamp(k('KeyE') - k('KeyQ') + (now[Pad.r1] ? 1 : 0) - (now[Pad.l1] ? 1 : 0))
   smoothYaw += (yaw - smoothYaw) * (1 - Math.exp(-dt * 6))

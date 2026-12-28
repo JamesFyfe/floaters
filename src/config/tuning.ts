@@ -41,6 +41,12 @@ export const flightTuning = {
   step: 1 / 120,
 } as const
 
+/**
+ * How stick travel becomes roll and pitch. `gentle` is the share that answers in step with the stick; the rest
+ * grows with `power`, so it builds late. Half deflection gives about a seventh of full rate.
+ */
+export const stickTuning = { dead: 0.1, full: 0.97, gentle: 0.12, power: 3 } as const
+
 /** The view behind the aircraft in free flight. Rates are per second. */
 export const cameraTuning = {
   follow: 6,

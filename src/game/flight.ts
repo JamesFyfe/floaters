@@ -85,8 +85,8 @@ export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, san
     spin.z += want.z
   } else {
     // Free: nothing stops a loop or a roll. A bank still turns the aircraft, and with
-    // the stick let go it drifts back to level.
-    const flat = Math.cos(pitch), idle = Math.max(0, 1 - Math.hypot(u.pitch, u.roll) * 4)
+    // the stick let go it drifts back to level. Any real touch of the stick stops that drift.
+    const flat = Math.cos(pitch), idle = Math.max(0, 1 - Math.hypot(u.pitch, u.roll) * 12)
     const turn = T.gravity * Math.sin(bank) * Math.max(0, Math.cos(bank)) * 2 * T.turnBoost / Math.max(v, 90)
     inv.copy(c.quat).invert()
     want.set(0, -turn * flat * flat, 0).applyQuaternion(inv)
