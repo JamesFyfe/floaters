@@ -5,3 +5,4 @@ dist-single
 *.tsbuildinfo
 .DS_Store
 shots
+sounds

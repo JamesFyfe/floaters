@@ -25,7 +25,7 @@ export function FieldGuide() {
           {upgrades.map((u) => {
             const next = nextLevel(u, fitted), level = fitted[u.id] ?? 0
             return (
-              <button key={u.id} disabled={!parked || !next || next.cost > insight} onClick={() => { if (next) { set({ fitted: { ...fitted, [u.id]: level + 1 } }); sim.sounds.push({ kind: 'dock' }) } }}>
+              <button key={u.id} disabled={!parked || !next || next.cost > insight} onClick={() => { if (next) { set({ fitted: { ...fitted, [u.id]: level + 1 } }); sim.sounds.push({ kind: 'fit' }) } }}>
                 <b>{u.name}<em>{next ? next.cost : 'Fitted'}</em></b>
                 <span>{next ? next.text : u.levels[u.levels.length - 1].text}</span>
                 <i>{u.levels.map((_, i) => <s key={i} className={i < level ? 'on' : ''} />)}</i>

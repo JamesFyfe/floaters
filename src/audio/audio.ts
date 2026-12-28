@@ -1,20 +1,32 @@
 import type { PerspectiveCamera } from 'three'
-import { Vector3 } from 'three'
-import { sim, type Sound } from '../game/sim.ts'
+import { Quaternion, Vector3 } from 'three'
+import { spotTuning } from '../config/tuning.ts'
+import { sim, type SoundEvent } from '../game/sim.ts'
+import { cloudAt, spotDistance } from '../game/sky.ts'
 import { useGame } from '../state/store.ts'
+import { Music } from './music.ts'
+import { between, clamp, filterOf, gainOf, makeNoise, makeRoom, panOf, pluck, thump, whoosh, type Bus } from './synth.ts'
+import { drifterChatter, found, giantSong, hunterCry, playerCall, settle, shutter, thunder, type Live, type Place } from './voices.ts'
 
-/** Everything you hear is made here from oscillators and noise. No files. */
+const v = new Vector3(), inv = new Quaternion()
+
+/** Everything you hear is made here from oscillators and noise. No files. Quiet flight is meant to be close to silent. */
 class GameAudio {
   ctx?: AudioContext
+  private noise!: AudioBuffer
   private out!: GainNode
-  private room!: ConvolverNode
-  private wind!: { gain: GainNode; filter: BiquadFilterNode }
-  private hiss!: GainNode
-  private engine!: { gain: GainNode; osc: OscillatorNode; filter: BiquadFilterNode }
-  private rain!: GainNode
-  private pads: { gain: GainNode; osc: OscillatorNode[]; pan: StereoPannerNode }[] = []
-  private chordAt = 0
-  private chord = 0
+  /** The aircraft and the air; the living things and events; the music. */
+  private airOut!: GainNode
+  private life!: Bus & { level: GainNode; room: GainNode }
+  private musicOut!: GainNode
+  private musicRoom!: GainNode
+  private music!: Music
+  private wind!: { body: GainNode; low: BiquadFilterNode; rush: GainNode; top: BiquadFilterNode; pan: StereoPannerNode; storm: GainNode; giant: GainNode }
+  private engine!: { gain: GainNode; hum: GainNode; filter: BiquadFilterNode; pitch: AudioParam[] }
+  private live: (Live & { at: Vector3 })[] = []
+  private was = { fold: 0, folding: false, boosting: false, giantAt: -99, chatterAt: 6 }
+  private cloud = 0
+  private cloudAt = 0
 
   /** A controller press does not count as permission to play sound, so ask for one click or key. */
   get muted() { return !!this.ctx && this.ctx.state === 'suspended' }
@@ -24,135 +36,163 @@ class GameAudio {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
     if (!Ctx) return
     const c = (this.ctx = new Ctx())
-    this.out = c.createGain()
-    const squash = c.createDynamicsCompressor()
-    this.out.connect(squash).connect(c.destination)
-    this.room = c.createConvolver()
-    const len = c.sampleRate * 5, ir = c.createBuffer(2, len, c.sampleRate)
-    for (let ch = 0; ch < 2; ch++) {
-      const d = ir.getChannelData(ch)
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6)
-    }
-    this.room.buffer = ir
-    const wet = c.createGain(); wet.gain.value = 0.55
-    this.room.connect(wet).connect(this.out)
+    this.noise = makeNoise(c)
+    this.out = gainOf(c, 0)
+    // Only catches the rare peak. Set lower it would pump the wind up and down.
+    const limit = c.createDynamicsCompressor()
+    limit.threshold.value = -8; limit.knee.value = 6; limit.ratio.value = 12; limit.attack.value = 0.004; limit.release.value = 0.25
+    this.out.connect(limit).connect(c.destination)
 
-    const noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate), nd = noise.getChannelData(0)
-    let b = 0
-    for (let i = 0; i < nd.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; nd[i] = b * 6 + w * 0.12 }
-    const loop = (type: BiquadFilterType, f: number, q = 0.7) => {
-      const s = c.createBufferSource(); s.buffer = noise; s.loop = true
-      const filter = c.createBiquadFilter(); filter.type = type; filter.frequency.value = f; filter.Q.value = q
-      const gain = c.createGain(); gain.gain.value = 0
-      s.connect(filter).connect(gain).connect(this.out); s.start(0, Math.random() * 3)
-      return { gain, filter }
-    }
-    this.wind = loop('bandpass', 400, 0.6)
-    this.hiss = loop('highpass', 2600).gain
-    this.rain = loop('lowpass', 150).gain
-    const osc = c.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 62
-    const filter = c.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 220
-    const gain = c.createGain(); gain.gain.value = 0
-    osc.connect(filter).connect(gain).connect(this.out); osc.start()
-    this.engine = { gain, osc, filter }
+    const room = makeRoom(c), back = gainOf(c, 0.9)
+    // Keep the echo out of the lowest notes, where it turns to mud.
+    const clean = filterOf(c, 'highpass', 130, 0.5)
+    clean.connect(room).connect(back).connect(this.out)
+    const lifeOut = gainOf(c, 1), lifeRoom = gainOf(c, 1)
+    lifeOut.connect(this.out); lifeRoom.connect(clean)
+    this.life = { dry: lifeOut, wet: lifeRoom, level: lifeOut, room: lifeRoom }
+    this.musicOut = gainOf(c, 0); this.musicRoom = gainOf(c, 0)
+    this.musicOut.connect(this.out); this.musicRoom.connect(clean)
+    this.music = new Music(c, { dry: this.musicOut, wet: this.musicRoom })
 
-    // Four held voices: the herd's slow chord.
-    for (let i = 0; i < 4; i++) {
-      const g = c.createGain(); g.gain.value = 0
-      const pan = c.createStereoPanner(); pan.pan.value = [-0.5, 0.45, -0.2, 0.25][i]
-      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900
-      const voices = [0, 1, 2].map((k) => {
-        const o = c.createOscillator(); o.type = k === 2 ? 'triangle' : 'sine'
-        o.detune.value = [-5, 4, 0][k]; o.connect(lp); o.start()
-        return o
-      })
-      lp.connect(g).connect(pan); pan.connect(this.out); pan.connect(this.room)
-      this.pads.push({ gain: g, osc: voices, pan })
+    this.airOut = gainOf(c, 1); this.airOut.connect(this.out)
+    const air = (from: number, ...chain: AudioNode[]) => {
+      const s = c.createBufferSource(), g = gainOf(c, 0)
+      s.buffer = this.noise; s.loop = true; s.playbackRate.value = between(0.94, 1.06)
+      let n: AudioNode = s
+      for (const x of chain) n = n.connect(x)
+      n.connect(g); s.start(0, from)
+      return g
     }
+    const pan = panOf(c, 0); pan.connect(this.airOut)
+    const low = filterOf(c, 'lowpass', 260, 0.3), top = filterOf(c, 'lowpass', 700, 0.3)
+    const body = air(0, filterOf(c, 'highpass', 55, 0.5), low); body.connect(pan)
+    const rush = air(3, filterOf(c, 'highpass', 260, 0.4), top); rush.connect(pan)
+    const storm = air(6, filterOf(c, 'lowpass', 130, 0.5)); storm.connect(this.airOut)
+    const giant = air(8, filterOf(c, 'bandpass', 230, 0.6)); giant.connect(this.airOut)
+    this.wind = { body, low, rush, top, pan, storm, giant }
+
+    // The engine is a breath of warm air with a low hum inside it, and only speaks up when asked for more.
+    const filter = filterOf(c, 'lowpass', 260, 0.5), gain = air(2, filter), hum = gainOf(c, 0), soft = filterOf(c, 'lowpass', 330, 0.4)
+    gain.connect(this.airOut)
+    const pitch = [73.4, 73.9, 110.1].map((f, i) => {
+      const o = c.createOscillator()
+      o.type = 'triangle'; o.frequency.value = f
+      o.connect(gainOf(c, [0.5, 0.5, 0.35][i])).connect(soft); o.start()
+      return o.detune
+    })
+    soft.connect(hum).connect(this.airOut)
+    this.engine = { gain, hum, filter, pitch }
   }
 
-  private tone(f: number, at: number, long: number, level: number, o: { type?: OscillatorType; slide?: number; pan?: number; vib?: number; attack?: number } = {}) {
-    const c = this.ctx!, osc = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(), t = c.currentTime + at
-    osc.type = o.type ?? 'sine'
-    osc.frequency.setValueAtTime(f, t)
-    if (o.slide) osc.frequency.exponentialRampToValueAtTime(f * o.slide, t + long)
-    if (o.vib) {
-      const l = c.createOscillator(), lg = c.createGain()
-      l.frequency.value = 4.2; lg.gain.value = f * o.vib; l.connect(lg).connect(osc.frequency); l.start(t); l.stop(t + long)
-    }
-    const a = o.attack ?? long * 0.25
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + a); g.gain.exponentialRampToValueAtTime(0.0004, t + long)
-    p.pan.value = o.pan ?? 0
-    osc.connect(g).connect(p); p.connect(this.out); p.connect(this.room)
-    osc.start(t); osc.stop(t + long + 0.05)
-  }
-  private burst(at: number, long: number, level: number, from: number, to: number, type: BiquadFilterType = 'lowpass') {
-    const c = this.ctx!, n = Math.floor(c.sampleRate * long), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0)
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2
-    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at
-    s.buffer = buf; f.type = type; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + long); g.gain.value = level
-    s.connect(f).connect(g); g.connect(this.out); g.connect(this.room); s.start(t)
+  private place(at: Vector3 | undefined, cam: PerspectiveCamera, reach: number): Place {
+    if (!at) return { near: 1, pan: 0 }
+    v.copy(at).sub(cam.position)
+    const d = v.length()
+    return { near: clamp(1 - d / reach), pan: clamp((v.applyQuaternion(inv.copy(cam.quaternion).invert()).x / Math.max(1, d)) * 0.8, -0.8, 0.8) }
   }
 
-  private play(kind: Sound, near: number, pan: number, power: number) {
-    const root = 55
-    switch (kind) {
-      case 'call': [4, 6, 5].forEach((m, i) => this.tone(root * m, i * 0.24, 0.5, 0.13, { type: 'triangle', vib: 0.006, attack: 0.05 })); break
+  private play(x: SoundEvent, cam: PerspectiveCamera) {
+    const c = this.ctx!, t = c.currentTime + 0.02, { life, noise } = this, { chord } = this.music
+    const track = (l: Live) => { if (x.at) this.live.push({ ...l, at: x.at }) }
+    switch (x.kind) {
+      case 'call': playerCall(c, life, this.music.deep); break
       case 'giant': {
-        const l = 0.12 + 0.36 * near
-        ;[1, 1.5, 1.25].forEach((m, i) => {
-          this.tone(root * m, i * 1.7, 4.2, l, { pan, vib: 0.008, attack: 1 })
-          this.tone(root * m * 2.005, i * 1.7, 3.8, l * 0.5, { pan, vib: 0.01, attack: 1 })
-          this.tone(root * m * 3, i * 1.7 + 0.2, 3, l * 0.16, { pan, type: 'triangle', attack: 1.2 })
-        })
+        const p = this.place(x.at, cam, 11000), size = x.size ?? 1
+        // A little one sings an octave above the old ones. All of them agree on D.
+        const root = size < 0.65 ? 62 : size < 0.9 ? 57 : 50
+        const level = 0.16 * (0.12 + 0.88 * p.near ** 2.2) * (x.power ?? 1) * (root > 60 ? 0.6 : 1)
+        track(giantSong(c, life, noise, t, { ...p, root, level, minor: this.music.deep, which: x.answer ? 0 : undefined }))
+        if ((x.power ?? 1) > 0.6) this.was.giantAt = t
         break
       }
-      case 'groan': this.tone(38, 0, 7, 0.5, { slide: 1.5, vib: 0.02, attack: 2.4, pan }); this.tone(76, 0.5, 6, 0.22, { slide: 1.3, vib: 0.02, attack: 2, type: 'triangle', pan }); break
-      case 'drifter': [8, 10, 9, 12, 10].forEach((m, i) => this.tone(root * m, i * 0.13 + (i % 2) * 0.05, 0.4, 0.06, { slide: 1.06, pan: (i - 2) * 0.3, attack: 0.04 })); break
-      case 'hunter': [0, 0.35].forEach((d) => this.tone(210, d, 0.9, 0.11, { type: 'sawtooth', slide: 0.45, pan, attack: 0.1 })); break
-      case 'thunder': { const l = 0.15 + near * 0.85; this.burst((1 - near) * 5 + 0.1, 3.5, l, 700 * near + 160, 45); break }
-      case 'shutter': this.burst(0, 0.05, 0.5, 5200, 2600, 'highpass'); this.burst(0.09, 0.06, 0.4, 3800, 2000, 'highpass'); break
-      case 'bump': this.burst(0, 0.7, 0.9 * power, 500, 50); this.tone(70, 0, 0.6, 0.5 * power, { slide: 0.5, attack: 0.01 }); break
-      case 'found': [8, 10, 12, 16].forEach((m, i) => this.tone(root * m, i * 0.11, 1.6, 0.07, { attack: 0.02 })); break
-      case 'dock': [4, 5, 6].forEach((m, i) => this.tone(root * m, i * 0.3, 2.4, 0.1, { attack: 0.3 })); break
-      case 'launch': this.burst(0, 1.6, 0.5, 300, 1800, 'bandpass'); break
+      case 'groan': track(giantSong(c, life, noise, t, { ...this.place(x.at, cam, 11000), root: 45, level: 0.15, groan: true })); this.was.giantAt = t; this.music.wake(); break
+      case 'drifter': drifterChatter(c, life, t, chord.tune.map((n) => n + 12), { near: 1, pan: 0, level: 0.055 }); break
+      case 'hunter': track(hunterCry(c, life, noise, t, { ...this.place(x.at, cam, 6000), root: 62 })); break
+      case 'thunder': thunder(c, life, noise, this.place(x.at, cam, 8000)); break
+      case 'shutter': shutter(c, life, noise); break
+      case 'found': found(c, life, chord.tune); break
+      case 'dock': settle(c, life, chord.tune, chord.bass); this.music.wake(); break
+      case 'fit': pluck(c, life, t, chord.tune[0], 0.08); pluck(c, life, t + 0.12, chord.tune[2], 0.08); break
+      case 'launch': whoosh(c, life, noise, t, { long: 2, level: 0.42, from: 240, to: 950, rise: 0.5 }); break
+      case 'bump': {
+        const p = x.power ?? 1
+        thump(c, life, t, 0.3 + 0.35 * p, 130, 48, 0.55)
+        whoosh(c, life, noise, t, { long: 0.6, level: 0.5 * p, from: 650, to: 90, rise: 0.012 })
+      }
     }
   }
 
   update(dt: number, cam: PerspectiveCamera, day: number) {
     if (!this.ctx) { sim.sounds.length = 0; return }
-    const c = this.ctx, g = useGame.getState(), t = c.currentTime
-    const quiet = g.screen === 'pause' || g.screen === 'guide'
-    const to = (p: AudioParam, v: number, k = 0.12) => p.setTargetAtTime(v, t, k)
-    to(this.out.gain, g.volume * (quiet ? 0.25 : 1))
-    const s = Math.min(1, sim.speed / 420), { craft } = sim
-    const still = sim.dock ? 0.25 : 1
-    to(this.wind.gain.gain, (0.05 + s * s * 0.85) * still); to(this.wind.filter.frequency, 240 + s * 1500 + craft.fold * 260)
-    to(this.hiss.gain, s ** 3 * 0.35 * still + Math.max(0, craft.load - 0.8) * 0.05)
-    to(this.rain.gain, Math.max(0, Math.min(1, (-craft.pos.y - 3200) / 3500)) * 0.7)
-    to(this.engine.gain.gain, sim.dock ? 0 : 0.02 + craft.thrust * 0.13); to(this.engine.osc.frequency, 52 + craft.thrust * 64 + s * 22); to(this.engine.filter.frequency, 160 + craft.thrust * 900)
+    const c = this.ctx, g = useGame.getState(), t = c.currentTime, { craft } = sim, { was, wind, engine } = this
+    const flying = g.screen === 'fly', still = g.screen === 'pause' || g.screen === 'guide'
+    const to = (p: AudioParam, value: number, k = 0.15) => p.setTargetAtTime(value, t, k)
+    to(this.out.gain, g.volume * 1.5, 0.08)
+    to(this.airOut.gain, still ? 0 : flying ? 1 : 0.6, 0.3)
+    to(this.life.level.gain, still ? 0.3 : 1, 0.3); to(this.life.room.gain, still ? 0.3 : 1, 0.3)
+    // The music makes room while a Giant sings.
+    const singing = t > was.giantAt && t < was.giantAt + 8 ? 0.6 : 1
+    const music = g.music * (still ? 0.6 : 1) * singing
+    to(this.musicOut.gain, music, 0.8); to(this.musicRoom.gain, music, 0.8)
 
-    // The chord moves every so often. A calm herd nearby fills it out; the deep takes it down.
-    this.chordAt -= dt
-    if (this.chordAt <= 0) { this.chordAt = 13; this.chord = (this.chord + 1) % 4 }
-    const deep = craft.pos.y < -4200
-    const chords = deep ? [[1, 1.5, 2.25, 2.4], [0.89, 1.33, 2, 2.4], [1, 1.5, 1.8, 2.67], [0.8, 1.2, 2, 2.25]] : [[1, 1.5, 2.5, 3], [0.833, 1.667, 2.5, 3.333], [0.667, 1.333, 2, 3], [0.75, 1.5, 2.25, 3]]
-    const calm = sim.nearest.giant && sim.nearest.d < 2500 ? sim.nearest.giant.mood * (1 - sim.nearest.d / 2500) : 0
-    this.pads.forEach((p, i) => {
-      const f = 110 * chords[this.chord][i]
-      p.osc.forEach((o, k) => to(o.frequency, f * (k === 2 ? 2 : 1), 1.4))
-      const breathe = 0.7 + 0.3 * Math.sin(sim.time * (0.21 + i * 0.05) + i * 2)
-      to(p.gain.gain, (0.016 + 0.05 * calm + (g.screen === 'title' ? 0.03 : 0) + (1 - day) * 0.008) * breathe * (i < 2 ? 1 : 0.7), 1)
-    })
-    for (const x of sim.sounds.splice(0)) {
-      let near = 1, pan = 0
-      if (x.at) {
-        const v = new Vector3().copy(x.at).sub(cam.position), d = v.length()
-        near = Math.max(0, 1 - d / 6000)
-        pan = Math.max(-0.8, Math.min(0.8, v.applyQuaternion(cam.quaternion.clone().invert()).x / Math.max(1, d)))
-      }
-      this.play(x.kind, near, pan, x.power ?? 1)
+    this.cloudAt -= dt
+    if (this.cloudAt <= 0) { this.cloudAt = 0.12; this.cloud = clamp(cloudAt(craft.pos.x, craft.pos.y, craft.pos.z)) }
+
+    // Wind. Next to nothing at a glide, and it opens up as you dive. Gusts keep it from ever being a flat hiss.
+    const s = clamp((sim.speed - 95) / 330), dive = s ** 1.7
+    const gust = 1 + 0.22 * Math.sin(t * 0.61) * Math.sin(t * 0.37 + 1) + 0.14 * Math.sin(t * 1.43 + 2) * Math.sin(t * 0.83)
+    const hush = sim.dock ? 0.45 : 1, thin = clamp(1 - (craft.pos.y - 1500) / 11000, 0.5, 1.1)
+    to(wind.body.gain, (0.1 + 0.42 * dive) * gust * hush * thin, 0.25)
+    to(wind.low.frequency, 210 + 420 * dive + craft.fold * 90, 0.25)
+    to(wind.rush.gain, ((0.03 + 0.5 * dive) * gust + this.cloud * 0.05) * hush * thin, 0.25)
+    to(wind.top.frequency, (750 + 3600 * dive + craft.fold * 500) * (1 - this.cloud * 0.35) * (0.9 + 0.1 * gust), 0.25)
+    // Rolling leans the air to one side.
+    to(wind.pan.pan, clamp(craft.rates.z * -0.16 - craft.rates.y * 0.3, -0.45, 0.45), 0.2)
+    const spot = spotDistance(craft.pos.x, craft.pos.z), wall = Math.exp(-(((spot - spotTuning.crest) / 2200) ** 2)) * (craft.pos.y < spotTuning.top + 900 ? 1 : 0)
+    to(wind.storm.gain, 0.2 * clamp((-craft.pos.y - 3200) / 3500) + 0.42 * wall * gust + (craft.load > 1.02 && !sim.dock ? 0.2 : 0), 0.4)
+
+    // Close enough to a Giant, you hear her breathe.
+    const { giant, d } = sim.nearest
+    const by = giant?.awake ? clamp(1 - d / 700) : 0, breath = Math.max(0, Math.sin(t * 0.62)) ** 1.5
+    to(wind.giant.gain, by * by * breath * 0.5, 0.3)
+
+    const push = sim.dock ? 0 : craft.boosting ? 1 : craft.thrust * 0.16
+    to(engine.gain.gain, push * 0.19, 0.22); to(engine.filter.frequency, 200 + push * 420, 0.3)
+    to(engine.hum.gain, push * 0.055, 0.22)
+    for (const p of engine.pitch) to(p, push * 260 + s * 120, 0.35)
+    if (craft.boosting && !was.boosting) { whoosh(c, this.life, this.noise, t, { long: 1.3, level: 0.26, from: 160, to: 620, rise: 0.22, wet: 0.15 }) }
+    was.boosting = craft.boosting
+    // Wings: one soft sweep of cloth and air each way.
+    if (flying && !sim.dock) {
+      const folding = craft.fold > was.fold + 0.001, opening = craft.fold < was.fold - 0.001
+      if (folding && !was.folding && craft.fold < 0.4) { was.folding = true; whoosh(c, this.life, this.noise, t, { long: 0.45, level: 0.2, from: 900, to: 280, type: 'bandpass', q: 0.6, rise: 0.12, wet: 0.1 }) }
+      if (opening && was.folding && craft.fold > 0.5) { was.folding = false; whoosh(c, this.life, this.noise, t, { long: 0.75, level: 0.26 + 0.16 * s, from: 260, to: 780, type: 'bandpass', q: 0.5, rise: 0.2, wet: 0.15 }) }
+      if (craft.fold === 0) was.folding = false
     }
+    was.fold = craft.fold
+
+    // Drifters that have joined you talk among themselves, not too often.
+    if (!still) was.chatterAt -= dt
+    if (was.chatterAt <= 0) {
+      was.chatterAt = between(7, 16)
+      const near = sim.drifters.filter((x) => x.pos.distanceTo(cam.position) < 500)
+      if (near.length) {
+        const p = this.place(near[Math.floor(Math.random() * near.length)].pos, cam, 700)
+        drifterChatter(c, this.life, t + 0.05, this.music.chord.tune.map((n) => n + 12), { ...p, level: 0.012 + 0.024 * p.near })
+      }
+    }
+
+    this.music.update({
+      calm: giant?.awake && giant.roll === 0 && d < 2500 ? giant.mood * (1 - d / 2500) : 0,
+      chorus: spot < spotTuning.eye + 600 ? 1 : 0,
+      bright: clamp(0.25 + day * 0.35 + (craft.pos.y + 1000) / 12000),
+      deep: craft.pos.y < (this.music.deep ? -3600 : -4200),
+      chase: sim.hunt.mode === 'chase',
+    })
+
+    this.live = this.live.filter((l) => l.end > t)
+    for (const l of this.live) to(l.pan.pan, this.place(l.at, cam, 1).pan, 0.1)
+    for (const x of sim.sounds.splice(0)) this.play(x, cam)
   }
 }
 export const audio = new GameAudio()

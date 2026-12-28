@@ -33,6 +33,7 @@ export function Pause() {
             {(Object.keys(qualityPresets) as Quality[]).map((q) => <button key={q} aria-pressed={s.quality === q} onClick={() => { sim.renderScale = 1; s.set({ quality: q }) }}>{qualityPresets[q].label}</button>)}
           </div>
           <label className="slide"><span>Volume</span><input type="range" min={0} max={1} step={0.01} value={s.volume} onChange={(e) => s.set({ volume: Number(e.target.value) })} /></label>
+          <label className="slide"><span>Music</span><input type="range" min={0} max={1} step={0.01} value={s.music} onChange={(e) => s.set({ music: Number(e.target.value) })} /></label>
           <Check k="invert" label="Invert pitch: push forward to climb" />
           <Check k="assist" label="Steady flight: levels itself, no loops or rolls" />
           <Check k="rumble" label="Controller rumble" />

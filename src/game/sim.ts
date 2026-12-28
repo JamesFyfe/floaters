@@ -23,7 +23,9 @@ export type Drifter = { pos: Vector3; vel: Vector3; size: number; phase: number;
 }
 export type Hunter = { pos: Vector3; vel: Vector3; quat: Quaternion; phase: number; slot: Vector3 }
 export type Lamp = { pos: Vector3; quat: Quaternion; phase: number; scale: number; glow: number }
-export type Sound = 'call' | 'giant' | 'drifter' | 'thunder' | 'shutter' | 'bump' | 'found' | 'dock' | 'launch' | 'groan' | 'hunter'
+export type Sound = 'call' | 'giant' | 'drifter' | 'thunder' | 'shutter' | 'bump' | 'found' | 'dock' | 'launch' | 'groan' | 'hunter' | 'fit'
+/** `size` is a Giant's scale. `answer` is the song she gives back to a call. */
+export type SoundEvent = { kind: Sound; at?: Vector3; power?: number; size?: number; answer?: boolean }
 
 const r = rng(5)
 const start = new Vector3(0, 900, 0)
@@ -75,7 +77,7 @@ export const sim = {
   tricks: { roll: 0, loop: 0, rolls: 0, loops: 0 },
   timers: { formation: 0, ride: 0, wake: 0, lamp: 0, climbFrom: 0, column: 0, soar: 0, answer: 0 },
   answer: null as null | { at: number; who: 'giant' | 'drifter'; giant?: Giant },
-  sounds: [] as { kind: Sound; at?: Vector3; power?: number }[],
+  sounds: [] as SoundEvent[],
   rumble: { low: 0, high: 0 },
   afterRender: undefined as undefined | ((c: HTMLCanvasElement) => void),
 }
@@ -96,6 +98,9 @@ for (let i = 0; i < 3; i++) sim.hunters.push({ pos: V(0, -30000, 0), vel: V(0, 0
 for (let i = 0; i < 3; i++) sim.lamps.push({ pos: V(0, -30000, 0), quat: new Quaternion(), phase: i * 2.1, scale: 0.1 + i * 0.035, glow: 1 })
 
 const play = (kind: Sound, at?: Vector3, power?: number) => sim.sounds.push({ kind, at: at?.clone(), power })
+const sing = (g: Giant, power = 1, answer = false) => sim.sounds.push({ kind: 'giant', at: g.pos.clone(), size: g.scale, power, answer })
+/** When one of them will next sing for no reason. */
+let songAt = 25
 
 export function discover(id: string) {
   const g = useGame.getState()
@@ -134,7 +139,7 @@ function stepGiants(dt: number) {
       if (g.roll < 1.6) g.eye = Math.min(1, g.eye + dt * 0.35)
       if (g.roll === 0) {
         g.sang = 0
-        play('giant', g.pos)
+        sing(g, 1, true)
         reach('find')
       }
     }
@@ -157,6 +162,8 @@ function stepGiants(dt: number) {
     g.vel.set(-Math.sin(g.yaw), 0, -Math.cos(g.yaw)).multiplyScalar(herdTuning.speed * (g.awake ? 1 + alarm * 0.6 : 0.15))
     g.vel.y = (sink - g.pos.y) * 0.12
     g.pos.addScaledVector(g.vel, dt)
+    // Those told to join in are counting up from below zero, and their voice comes with their light.
+    if (g.sang < 0 && g.sang + dt >= 0 && craft.pos.distanceTo(g.pos) < 9000) sing(g, 0.5)
     g.sang += dt
     g.glow += ((g.awake ? 0.25 + g.mood * 0.75 : 0.02) - g.glow) * dt * 0.5
 
@@ -196,6 +203,12 @@ function stepGiants(dt: number) {
       if (sim.timers.ride > 9) discover('giant.ride')
     }
     if (g.eye > 0.8 && Math.hypot(Math.abs(local.x) - eyeSpot.x, local.y - eyeSpot.y, local.z - eyeSpot.z) * g.scale < 380) discover('giant.eye')
+  }
+  // Now and then one sings to the others.
+  if (time > songAt) {
+    songAt = time + 28 + r() * 30
+    const able = sim.giants.filter((g) => g.awake && g.roll === 0 && g.mood > 0.3 && g.sang > 20 && craft.pos.distanceTo(g.pos) < 10000)
+    if (able.length) { const g = able[Math.floor(r() * able.length)]; g.sang = 0; sing(g, 0.6) }
   }
   if (sim.nearest.d > 170) sim.timers.ride = Math.max(0, sim.timers.ride - dt)
 }
@@ -506,7 +519,7 @@ export function stepSim(frame: number) {
     if (a.who === 'giant' && a.giant) {
       a.giant.sang = 0
       a.giant.mood = Math.min(1, a.giant.mood + herdTuning.callCalm * sim.mods.voice)
-      play('giant', a.giant.pos)
+      sing(a.giant, 1, true)
       sim.rumble.low = 0.8
       sim.giants.forEach((o, i) => { if (o !== a.giant && o.awake) o.sang = -1.5 - i })
       discover('giant.song')
