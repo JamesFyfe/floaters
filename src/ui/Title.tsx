@@ -22,7 +22,7 @@ export function Title({ ready }: { ready: boolean }) {
   const going = goal > 0 || found.length > 0
   return (
     <div className="title" data-menu>
-      <h1>Jupiter Skies</h1>
+      <h1>Floaters</h1>
       <p className="lead">Fold your wings to dive. Spread them to soar. Something out here is alive.</p>
       <div className="row">
         <button ref={go} className="main" disabled={!ready} onClick={() => begin(!going)}>{ready ? (going ? 'Continue' : 'Fly') : 'Making clouds…'}</button>

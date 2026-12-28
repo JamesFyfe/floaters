@@ -11,7 +11,7 @@ export type Hud = {
 export type Toast = { id: number; title: string; text?: string; insight?: number }
 export type Photo = { id: number; src: string; caption: string }
 
-const key = 'jupiter-skies'
+const key = 'floaters'
 type Saved = { quality: Quality; invert: boolean; volume: number; assist: boolean; sandbox: boolean; found: string[]; fitted: Fitted; goal: number; rumble: boolean }
 function load(): Partial<Saved> {
   try {

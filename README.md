@@ -1,4 +1,4 @@
-# Jupiter Skies
+# Floaters
 
 A flying game prototype set in Jupiter's clouds, after Carl Sagan and Edwin Salpeter's floating creatures. Fold the wings to dive, spread them to soar, ride rising air, and get close enough to a 3 km Giant to land on her back.
 
