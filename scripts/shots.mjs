@@ -18,6 +18,8 @@ const scenes = {
   brown: { run: `fly(4); sim.tod=.2; sim.craft.pos.set(9000,-2700,4000); sim.hunt.timer=9` },
   storm: { run: `fly(4); sim.tod=.2; sim.craft.pos.set(0,-6100,0)` },
   asleep: { run: 'fly(3); sim.tod=.08; const g=sim.giants[0]; sim.craft.pos.copy(g.pos); sim.craft.pos.z+=3700; sim.craft.pos.y+=250; sim.craft.pos.x+=200' },
+  canyon: { run: 'fly(7); sim.tod=.2; sim.craft.pos.set(5000,-3700,-9000)' },
+  canyon2: { run: 'fly(7); sim.tod=.2; sim.craft.pos.set(-12000,-3200,7000)' },
   roll: { run: `fly(3); sim.tod=.12; const g=sim.giants[0]; g.awake=true; g.roll=1.5; g.eye=.4; sim.craft.pos.copy(g.pos); sim.craft.pos.x+=1500; sim.craft.pos.y+=300; sim.craft.pos.z+=1200; sim.look.yaw=.9; const id=setInterval(()=>{sim.look.yaw=.9},5)` },
   drifters: { run: `fly(7); wake(); sim.tod=.12; sim.craft.pos.copy(sim.drifters[0].pos); sim.craft.pos.z+=260; sim.drifters.forEach((d,i)=>{d.pos.copy(sim.craft.pos); d.pos.x+=(i%5-2)*70; d.pos.z-=120+i*22; d.pos.y+=(i%3)*35-10})` },
   dive: { run: `fly(); sim.tod=.1; sim.craft.pos.set(0,4000,0); sim.craft.quat.set(-.45,0,0,.89).normalize(); sim.craft.vel.set(0,-260,-200); window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}))` },

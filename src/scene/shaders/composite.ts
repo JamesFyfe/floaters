@@ -92,7 +92,7 @@ vec4 cloudsAt(vec2 uv, float dist) {
   for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) {
     vec2 o = vec2(x, y), q = b + o * uCloudTexel;
     float bi = mix(1. - f.x, f.x, o.x) * mix(1. - f.y, f.y, o.y);
-    float s = texture(uCloudDepth, q).g;
+    float s = texture(uCloudDepth, q).g * 1000.;
     float k = bi / (1e-3 + abs(s - dist) / max(dist, 1.) * 6.) + 1e-5;
     sum += texture(uClouds, q) * k; w += k;
   }

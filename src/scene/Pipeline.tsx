@@ -24,7 +24,6 @@ function build() {
   const scene = new WebGLRenderTarget(4, 4, { type: HalfFloatType })
   scene.depthTexture = new DepthTexture(4, 4, FloatType)
   const march = new WebGLRenderTarget(4, 4, { ...half, count: 2 })
-  march.textures[1].type = FloatType
   march.textures[1].minFilter = march.textures[1].magFilter = NearestFilter
   const history = [0, 1].map(() => new WebGLRenderTarget(4, 4, { ...half, minFilter: LinearFilter, magFilter: LinearFilter }))
   const bloom = [0, 1].map(() => new WebGLRenderTarget(4, 4, half))

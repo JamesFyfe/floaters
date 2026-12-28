@@ -15,7 +15,7 @@ float skyDepth(float y) { return exp(min(y + 500., 0.) / 2100.); }
 
 // What the air itself looks like at a height: cream, then rust, then storm grey, then almost nothing.
 vec3 murk(float y) {
-  vec3 rust = vec3(.40, .185, .085), storm = vec3(.075, .10, .135), dark = vec3(.030, .014, .010);
+  vec3 rust = vec3(.36, .165, .08), storm = vec3(.075, .10, .135), dark = vec3(.030, .014, .010);
   vec3 c = mix(storm, rust, smoothstep(-5600., -3300., y));
   c = mix(dark, c, smoothstep(-9300., -7000., y));
   float lit = dot(uAmbient, vec3(.45)) + dot(uKeyColor, vec3(.06));
@@ -27,7 +27,7 @@ vec3 hazeColor(vec3 dir, float y) {
   return mix(murk(y), c, smoothstep(-2900., -100., y));
 }
 float hazeRate(float y) {
-  float r = mix(1. / 9000., 1. / 38000., smoothstep(-3500., 1500., y));
+  float r = mix(1. / 15000., 1. / 38000., smoothstep(-3500., 1500., y));
   r = mix(1. / 3000., r, smoothstep(-6500., -4000., y));
   return mix(1. / 1300., r, smoothstep(-9500., -7600., y));
 }

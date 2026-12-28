@@ -30,12 +30,14 @@ float density(vec3 p, float lod, bool fine) {
     float n = textureLod(uNoise, p / 8000., lod).r;
     d = shape(p.y, n, -1500., -600. + 3500. * w.r * w.r, (.44 + .30 * w.r) * (1. - w.g * .85));
   }
-  if (p.y < -2300.) {
-    // Rust walls: they stand where the deck above is whole and open into canyons under its chasms.
-    vec3 q = vec3(p.x, p.y * .55, p.z) / 8000. + vec3(.37, .21, .63);
-    float n = textureLod(uNoise, q, lod).r;
-    float wall = 1. - smoothstep(.0, .75, w.g + (.5 - w.r) * .3);
-    d = max(d, shape(p.y, n, -6900., -2300. - 900. * (1. - w.r), .40 + .24 * wall));
+  if (p.y < -1700. && p.y > -7000.) {
+    // Canyons: walls that keep their plan from top to bottom, narrowing as they rise.
+    float h = (p.y + 7000.) / 5300.;
+    float plan = textureLod(uNoise, vec3(p.x, 2900., p.z) / 8000., lod).r;
+    float rough = textureLod(uNoise, vec3(p.x, p.y * 2.2, p.z) / 4000. + .37, lod).r - .6;
+    float edge = .625 + .075 * h * h + .12 * smoothstep(.75, 1., h);
+    d = max(d, smoothstep(0., .055, plan + rough * .3 - edge) * .55);
+    d = max(d, smoothstep(-5200., -6900., p.y) * .10);
   }
   if (p.y < -6200.) d = max(d, smoothstep(-6200., -8800., p.y) * .02);
   if (d > 0. && fine) {
@@ -57,7 +59,8 @@ vec3 tint(float y, float n, float tall) {
   vec3 cream = vec3(1., .955, .875), honey = vec3(.98, .77, .52), rust = vec3(.74, .37, .18), slate = vec3(.34, .40, .47);
   vec3 c = mix(honey, cream, smoothstep(-1000., 800., y + n * 500.) * smoothstep(.02, .55, tall + .12));
   c = mix(vec3(.90, .52, .30), c, smoothstep(-1300., 100., y + tall * 900.));
-  c = mix(rust, c, smoothstep(-3000., -1100., y));
+  vec3 strata = mix(rust, vec3(.93, .66, .40), smoothstep(.1, .9, sin(y * .0125 + sin(y * .0047) * 2. + n * 2.) * .5 + .5) * .75);
+  c = mix(strata, c, smoothstep(-2100., -1100., y));
   return mix(slate, c, smoothstep(-6600., -4700., y));
 }
 
@@ -107,7 +110,7 @@ void main() {
       vec3 light = uKeyColor * direct * powder * (ph + .05) * sunDepth(p.y) * 1.32;
       float up = clamp((p.y + 1500.) / 3800., 0., 1.);
       light += (uAmbient * mix(.24, .86, up) + uHorizon * .08) * open * mix(1., .72, d);
-      light += murk(p.y) * .9;
+      light += murk(p.y) * mix(.45, .9, smoothstep(-4200., -6500., p.y));
       vec3 fl = uFlash.xyz - p;
       light += vec3(.75, .85, 1.25) * uFlash.w * exp(-length(fl) / 900.) * 7.;
       vec3 lit = col * light;
@@ -125,7 +128,8 @@ void main() {
     }
   }
   outColor = vec4(S, T);
-  outDepth = vec4(seenW > .01 ? seen / seenW : min(tMax, 30000.), min(scene, 1e6), 0., 1.);
+  // In kilometres, so half floats can hold it: some phones can't draw to full ones.
+  outDepth = vec4((seenW > .01 ? seen / seenW : min(tMax, 30000.)) * .001, min(scene, 1e6) * .001, 0., 1.);
 }
 `
 
@@ -143,7 +147,7 @@ uniform float uKeep;
 ${rayGLSL}
 void main() {
   vec4 now = texture(uNow, vUv);
-  float dist = texture(uNowDepth, vUv).r;
+  float dist = texture(uNowDepth, vUv).r * 1000.;
   vec4 clip = uPrevViewProj * vec4(rayDir(vUv) * dist, 1.);
   vec2 was = clip.xy / clip.w * .5 + .5;
   vec4 m1 = vec4(0.), m2 = vec4(0.);
