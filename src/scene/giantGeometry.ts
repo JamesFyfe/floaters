@@ -80,7 +80,7 @@ export function makeGiantGeometry(detail = 1) {
   }
 
   // Gardens on her back: fans, stalks and bulbs. These are what make her look as big as she is.
-  const garden = Math.round(620 * detail)
+  const garden = Math.round(1500 * detail)
   for (let i = 0; i < garden; i++) {
     const u = 0.14 + 0.72 * r(), an = Math.PI * (0.5 + (r() - 0.5) * 0.72)
     if (Math.abs(u - padU) < 0.035 && Math.abs(an - Math.PI / 2) < 0.34) continue
@@ -88,13 +88,16 @@ export function makeGiantGeometry(detail = 1) {
     if (patch < -0.1) continue
     const x = Math.cos(an) * halfWidth(u), y = Math.sin(an) * backHeight(u) - 2, z = -giantHalf + u * giantLength
     n.set(Math.cos(an) / halfWidth(u), Math.sin(an) / backHeight(u), 0).normalize()
-    const tall = 9 + 34 * r() * r(), ph = r() * 6.28, lean = (r() - 0.5) * 0.5, bulb = r() < 0.4
+    const tall = 6 + 30 * r() ** 3, ph = r() * 6.28, lean = (r() - 0.5) * 0.5, bulb = r() < 0.4
     const wide = tall * (bulb ? 0.14 : 0.34)
-    grid(5, 5, true, (s, v, o) => {
+    const turn = r() * 3.14
+    grid(6, 8, true, (s, v, o) => {
       const t = v * Math.PI * 2
       const w = bulb ? (s < 0.6 ? wide * 0.35 : wide * (0.4 + 2.2 * Math.sin(((s - 0.6) / 0.4) * Math.PI))) : wide * (0.12 + s * s)
       const up = s * tall
-      o.set(x + n.x * up + Math.cos(t) * w, y + n.y * up + lean * s * tall * 0.4, z + Math.sin(t) * w * (bulb ? 1 : 0.25) + lean * up)
+      // Fans are thin blades with a frilled edge, each turned its own way.
+      const a = Math.cos(t) * w * (bulb ? 1 : 1 + 0.18 * Math.sin(s * 9 + ph)), b = Math.sin(t) * w * (bulb ? 1 : 0.14)
+      o.set(x + n.x * up + a * Math.cos(turn) - b * Math.sin(turn), y + n.y * up + lean * s * tall * 0.4 + (bulb ? 0 : -((a / wide) ** 2) * tall * 0.16 * s), z + a * Math.sin(turn) + b * Math.cos(turn) + lean * up)
     }, (s) => [3, s, ph, bulb ? 1 : 0])
   }
 

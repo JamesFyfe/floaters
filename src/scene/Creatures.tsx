@@ -1,19 +1,20 @@
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector2, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, GLSL3, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix3, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { sim } from '../game/sim.ts'
 import { air, craftUniform, linear, noiseTexture } from './air.ts'
 import { makeGiantGeometry } from './giantGeometry.ts'
 import { drifterFragment, drifterVertex, giantFragment, giantVertex, hunterFragment, hunterVertex } from './shaders/life.ts'
 
+const turn = new Matrix4()
 function giantMaterial(tint: string, dark = 0, shape = 0) {
   return new ShaderMaterial({
     glslVersion: GLSL3, vertexShader: giantVertex, fragmentShader: giantFragment, side: DoubleSide,
     uniforms: {
       ...air, uNoise: { value: noiseTexture() }, uClock: { value: 0 }, uGlow: { value: 0.5 }, uEye: { value: 1 }, uSang: { value: -1 }, uCalm: { value: 0.5 },
       uAlarm: { value: 0 }, uFurl: { value: 0 }, uDark: { value: dark }, uShape: { value: shape }, uLook: { value: new Vector3(0, 0, -1) }, uCraft: craftUniform,
-      uGlowTint: { value: linear(tint) }, uScale: { value: 1 },
+      uGlowTint: { value: linear(tint) }, uScale: { value: 1 }, uTurn: { value: new Matrix3() },
     },
   })
 }
@@ -33,6 +34,7 @@ function Giants() {
       u.uFurl.value = Math.min(1, g.roll / 1.8)
       u.uAlarm.value = Math.max(0, 0.32 - g.mood) * 3
       u.uLook.value.copy(g.look); u.uScale.value = g.scale
+      u.uTurn.value.setFromMatrix4(turn.makeRotationFromQuaternion(g.quat))
     })
   })
   return <>{sim.giants.map((_, i) => <mesh key={i} ref={(m) => { meshes.current[i] = m }} geometry={geometry} material={materials[i]} frustumCulled={false} />)}</>
@@ -52,6 +54,7 @@ function Deep() {
       m.position.copy(l.pos); m.quaternion.copy(l.quat); m.scale.setScalar(l.scale)
       const u = materials[i].uniforms
       u.uClock.value = sim.time * 1.6 + l.phase; u.uGlow.value = 1.6; u.uSang.value = (sim.time * 0.8 + i * 2) % 7; u.uScale.value = l.scale
+      u.uTurn.value.setFromMatrix4(turn.makeRotationFromQuaternion(l.quat))
     })
     const b = below.current
     if (b) {

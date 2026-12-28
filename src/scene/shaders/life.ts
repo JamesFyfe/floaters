@@ -44,7 +44,7 @@ in vec3 vLocal; in vec3 vWorld; in vec3 vN; in vec3 vObjN; in vec4 vKind;
 out vec4 outColor;
 uniform sampler3D uNoise;
 uniform float uClock; uniform float uGlow; uniform float uEye; uniform float uSang; uniform float uCalm; uniform float uDark; uniform float uShape;
-uniform vec3 uLook; uniform vec3 uCraft; uniform vec3 uGlowTint; uniform float uScale;
+uniform mat3 uTurn; uniform vec3 uLook; uniform vec3 uCraft; uniform vec3 uGlowTint; uniform float uScale;
 ${airGLSL}
 
 float bumpAt(vec3 p, float far) {
@@ -68,31 +68,38 @@ void main() {
   float belly = smoothstep(.05, -.55, vObjN.y);
   float pleat = body ? sin(atan(L.y, abs(L.x)) * 46. + sin(L.z * .004) * 1.4) * belly * smoothstep(700., -900., L.z) : 0.;
   float veins = fin ? pow(1. - abs(sin(vKind.y * 9. + L.z * .008 + h * 1.4)), 7.) : 0.;
-  float hh = h + pleat * .10 + veins * .12;
-  vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
-  vec3 r1 = cross(dpy, N), r2 = cross(N, dpx);
-  float det = dot(dpx, r1);
-  vec3 grad = sign(det) * (dFdx(hh) * r1 + dFdy(hh) * r2) * uScale;
-  N = normalize(abs(det) * N - grad * (garden || tendril ? 0. : 34.));
+  // Relief: the slope of the noise across the skin, taken in her own frame so it never shimmers.
+  if (!garden && !tendril) {
+    vec3 On = normalize(vObjN);
+    vec3 t1 = normalize(cross(On, abs(On.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.))), t2 = cross(On, t1);
+    float e = mix(1.6, 14., smoothstep(200., 3000., far));
+    float gx = (bumpAt(L + t1 * e, far) - h) / e, gy = (bumpAt(L + t2 * e, far) - h) / e;
+    float strength = mix(9., 30., smoothstep(200., 3000., far));
+    vec3 slope = (t1 * gx + t2 * gy) * strength;
+    float s = atan(L.y, abs(L.x));
+    slope += cross(On, vec3(0., 0., 1.)) * sign(L.x) * cos(s * 46. + sin(L.z * .004) * 1.4) * belly * (body ? smoothstep(700., -900., L.z) : 0.) * .32;
+    N = normalize(N - uTurn * slope);
+  }
+  h += pleat * .10 - veins * .06;
 
-  vec3 back = vec3(.50, .30, .20), flank = vec3(.46, .17, .09), under = vec3(.84, .70, .55), dark = vec3(.13, .06, .06);
+  vec3 back = vec3(.40, .23, .16), flank = vec3(.38, .125, .07), under = vec3(.78, .63, .48), dark = vec3(.085, .04, .045);
   vec3 col = mix(flank, back, smoothstep(.1, .85, vObjN.y));
   col = mix(col, under, belly * .85);
   float mottle = texture(uNoise, L / vec3(560., 420., 1500.)).r;
-  col = mix(col, dark, smoothstep(.50, .74, mottle) * .55 * (1. - belly));
+  col = mix(col, dark, smoothstep(.46, .70, mottle) * .75 * (1. - belly));
   float bands = sin(L.z * .013 + mottle * 6.) * .5 + .5;
   col = mix(col, col * vec3(.80, .66, .58), bands * .35 * (1. - belly));
   col *= .62 + .55 * h;
   if (fin) { col = mix(col, vec3(.62, .22, .11), .45 + .4 * vKind.y); col = mix(col, dark, veins * .35); }
   if (tendril) col = mix(vec3(.80, .55, .42), vec3(.95, .78, .62), vKind.y);
-  if (garden) col = mix(vec3(.22, .24, .19), vKind.w > .5 ? vec3(.62, .30, .30) : vec3(.36, .50, .38), vKind.y);
+  if (garden) col = mix(vec3(.22, .24, .19), vKind.w > .5 ? vec3(.46, .13, .15) : vec3(.18, .34, .24), vKind.y);
   // Dark cousins in the deep share the shape and nothing else.
   col = mix(col, vec3(.035, .045, .06) * (.6 + h), uDark);
 
   float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y);
   float nl = dot(N, uKey);
   float wrap = clamp((nl + .22) / 1.22, 0., 1.);
-  float thru = clamp(-nl, 0., 1.) * (fin ? .55 : garden ? .3 : .05) + pow(clamp(dot(-V, uKey), 0., 1.), 4.) * (fin ? .5 : .10);
+  float thru = clamp(-nl, 0., 1.) * (fin ? .55 : garden ? .16 : .05) + pow(clamp(dot(-V, uKey), 0., 1.), 4.) * (fin ? .5 : .10);
   // Her own body shades the belly, and the aircraft leaves a shadow of its own.
   float shade = body ? mix(1., smoothstep(-.35, .25, dot(normalize(vN), uKey)), .8) : 1.;
   vec3 toCraft = uCraft - vWorld;
@@ -135,7 +142,7 @@ void main() {
   } else if (fin) {
     glow += smoothstep(.93, 1., sin(vKind.y * 46. + L.z * .02)) * smoothstep(.2, 1., vKind.y) * .7 + smoothstep(.9, 1., vKind.y) * .4;
   } else if (tendril) glow += pow(max(0., sin(vKind.y * 60. - uClock * .8 + vKind.z)), 8.) * .8 + .12;
-  else glow += vKind.w > .5 ? smoothstep(.6, .85, vKind.y) * .8 : smoothstep(.8, 1., vKind.y) * .15;
+  else glow += (vKind.w > .5 ? smoothstep(.6, .85, vKind.y) * .8 : smoothstep(.9, 1., vKind.y) * .12) * smoothstep(.55, 1.1, need);
   c += uGlowTint * glow * uGlow * need * (pulse + wave * 5.) * 1.5;
   c += uGlowTint * wave * .10 * uGlow * need;
 

@@ -7,7 +7,7 @@ const scenes = {
   start: { run: 'fly(); sim.tod=.05' },
   noon: { run: 'fly(); sim.tod=.2; sim.craft.pos.set(3000,1800,2000)' },
   giant: { run: `fly(4); wake(); sim.tod=.13; const g=sim.giants[0]; sim.craft.pos.copy(g.pos); sim.craft.pos.x+=1500; sim.craft.pos.y+=500; sim.craft.pos.z+=2300; sim.look.yaw=.35` },
-  eye: { run: `fly(4); wake(); sim.tod=.16; const g=sim.giants[0]; sim.craft.pos.copy(g.pos); sim.craft.pos.x+=560; sim.craft.pos.y+=30; sim.craft.pos.z-=1100; sim.nose=true; const id=setInterval(()=>{sim.look.yaw=1.35},5)` },
+  eye: { run: `fly(4); wake(); sim.tod=.16; const g=sim.giants[0]; sim.craft.pos.copy(g.pos); sim.craft.pos.x+=560; sim.craft.pos.y+=30; sim.craft.pos.z-=1100; sim.nose=true; const id=setInterval(()=>{sim.look.yaw=.95},5)` },
   back: { run: `fly(4); wake(); sim.tod=.1; const g=sim.giants[0]; g.mood=1; sim.craft.pos.copy(g.pos); sim.craft.pos.y+=380; sim.craft.pos.z+=300; sim.craft.pos.x+=20` },
   column: { run: `fly(); sim.tod=.15; const t=near(); sim.craft.pos.set(t.x+300,600,t.z+1500)` },
   night: { run: `fly(4); wake(); sim.tod=.7; const g=sim.giants[0]; g.sang=2; g.mood=1; sim.craft.pos.copy(g.pos); sim.craft.pos.x+=1300; sim.craft.pos.y+=350; sim.craft.pos.z+=1900; sim.look.yaw=.4` },

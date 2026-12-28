@@ -1,0 +1,50 @@
+# Jupiter Skies
+
+A flying game prototype set in Jupiter's clouds, after Carl Sagan and Edwin Salpeter's floating creatures. Fold the wings to dive, spread them to soar, ride rising air, and get close enough to a 3 km Giant to land on her back.
+
+```bash
+npm install
+npm run dev           # http://localhost:5173
+npm test              # flight rules, and a scripted pilot that flies the opening
+npm run build         # type check and build to dist/ (Vercel's Vite preset needs no settings)
+npm run build:single  # one HTML file in dist-single/
+```
+
+Needs WebGL 2. Built with Vite, React, React Three Fiber, three.js and Zustand.
+
+## Controls
+
+The PS5 controller is the main one. Connect it, open the page and press any button.
+
+| PS5 | Keyboard and mouse | Does |
+| --- | --- | --- |
+| Left stick | W A S D or arrows | Steer. Pull back to climb (Invert pitch is in the menu) |
+| L2 | Space | Fold the wings: hold to dive |
+| R2 | Shift | Boost: hold. Heats the engine |
+| Right stick | Drag | Look around. R3 looks ahead again |
+| R1 | P | Photo |
+| △ | F | Call to a creature |
+| ○ | E | Land, launch |
+| L1 | C | Switch camera |
+| □ | G | Field guide |
+| L3 | H | Assisted or manual flight |
+| Options | Esc | Menu: graphics, time of day, go to a layer, sandbox |
+
+Phones and tablets get an on-screen stick and buttons.
+
+## Where things are
+
+| Path | Holds |
+| --- | --- |
+| `src/config/tuning.ts` | Every number worth changing: flight, heat, herd, layers, graphics |
+| `src/game/flight.ts` | The flight model, plain TypeScript with tests |
+| `src/game/sim.ts` | The world each frame: creatures, moods, landing, discoveries, goals |
+| `src/game/sky.ts`, `noise.ts` | The cloud map, rising air and light through the day. The shader and the rules share them |
+| `src/game/guide.ts` | Field guide text and the opening's goals |
+| `src/game/input.ts` | Controller, keyboard, mouse and touch |
+| `src/scene/Pipeline.tsx` | How a frame is drawn: creatures, then clouds, then the finished picture, then the aircraft |
+| `src/scene/shaders/` | Clouds, sky, creatures |
+| `src/audio/audio.ts` | All sound, made in the browser from oscillators and noise |
+| `scripts/shots.mjs` | Takes pictures of set scenes for checking changes |
+
+Add `#debug` to the address to get `sim` and `game` in the browser console.
