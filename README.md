@@ -52,6 +52,7 @@ Finding things fills the field guide and earns Insight. Land on a Giant and open
 | `src/game/guide.ts` | Field guide text and the opening's goals |
 | `src/game/upgrades.ts` | Upgrades, their prices and what they change |
 | `src/game/input.ts` | Controller, keyboard, mouse and touch |
+| `src/scene/chase.ts` | The view behind the aircraft in free flight |
 | `src/scene/Pipeline.tsx` | How a frame is drawn: creatures, then clouds, then the finished picture, then the aircraft |
 | `src/scene/shaders/` | Clouds, sky, creatures |
 | `src/audio/audio.ts` | All sound, made in the browser from oscillators and noise |

@@ -41,6 +41,16 @@ export const flightTuning = {
   step: 1 / 120,
 } as const
 
+/** The view behind the aircraft in free flight. Rates are per second. */
+export const cameraTuning = {
+  follow: 6,
+  /** Below this bank the view stays flat; by `fullBank` it rolls all the way with the aircraft. Radians. */
+  flatBank: 0.4,
+  fullBank: 1.25,
+  rollFlat: 3.5,
+  rollFull: 9,
+} as const
+
 export const heatTuning = {
   cruise: 0.022,
   boost: 0.17,
