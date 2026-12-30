@@ -19,7 +19,7 @@ The PS5 controller is the main one. Connect it, open the page and press any butt
 | PS5 | Keyboard and mouse | Does |
 | --- | --- | --- |
 | Left stick | W A S D or arrows | Roll and pitch. Hold it over to barrel roll or loop (Invert pitch is in the menu) |
-| L1, R1 | Q, E | Yaw |
+| L1, R1 | Q, E | Yaw. In the field guide they turn the page, and so do left and right |
 | L2 | Space | Fold the wings: hold to dive |
 | R2 | Shift | Boost: hold. Heats the engine |
 | Right stick | Drag | Look around |
@@ -80,6 +80,7 @@ Open the field guide while parked on a travelling Giant. She pays for each fitti
 | `src/game/life/` | How the aliens behave, a file for each kind, with tests. `world.ts` holds what they share (food, time of day, loose lights), `events.ts` the storms, the great fall and the Moments |
 | `src/game/sky.ts`, `noise.ts` | The cloud map, rising air and light through the day. The shader and the rules share them |
 | `src/game/guide.ts` | Field guide text and the opening's goals |
+| `src/ui/FieldGuide.tsx` | The field guide, a book with two facing pages for each animal. Its pictures are in `src/ui/plates/`, one for each id in `guide.ts` |
 | `src/game/upgrades.ts` | Upgrades, their prices and what they change |
 | `src/game/input.ts` | Controller, keyboard, mouse and touch |
 | `src/scene/chase.ts` | The view behind the aircraft in free flight |

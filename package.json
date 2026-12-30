@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/literata": "^6.0.2",
     "@fontsource-variable/saira": "^6.0.1",
     "@react-three/fiber": "^9.8.2",
     "react": "^19.3.1",

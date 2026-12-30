@@ -99,7 +99,7 @@ export function readInput(dt: number) {
   const rx = pad ? stick(pad.axes[2]) : 0, ry = pad ? stick(pad.axes[3]) : 0
   if (pad && (now.some(Boolean) || lx || ly || rx || ry)) using('pad')
 
-  if (pad && g.screen !== 'fly') menuPad(hit, ly, lx, dt)
+  if (pad && g.screen !== 'fly') menuPad(hit, ly, lx, ry, dt)
   else if (pad) {
     if (hit(Pad.cross)) actions.photo()
     if (hit(Pad.triangle)) actions.call()
@@ -150,17 +150,25 @@ export function readInput(dt: number) {
 }
 
 /** D-pad or left stick moves between buttons; cross presses; circle goes back. */
-function menuPad(hit: (b: number) => boolean, ly: number, lx: number, dt: number) {
+function menuPad(hit: (b: number) => boolean, ly: number, lx: number, ry: number, dt: number) {
   repeat -= dt
   if (!lx && !ly) repeat = 0
   const step = (v: number) => (Math.abs(v) > 0.45 && repeat <= 0 ? Math.sign(v) : 0)
   const dy = (hit(Pad.down) ? 1 : hit(Pad.up) ? -1 : 0) || step(ly)
   const dx = (hit(Pad.right) ? 1 : hit(Pad.left) ? -1 : 0) || (dy ? 0 : step(lx))
-  const items = [...document.querySelectorAll<HTMLElement>('[data-menu] button:not(:disabled), [data-menu] input')]
+  const items = [...document.querySelectorAll<HTMLElement>('[data-menu] button:not(:disabled, [inert] *), [data-menu] input')]
   let i = items.indexOf(document.activeElement as HTMLElement)
-  if (dy || dx) repeat = 0.22
-  const at = items[i]
-  if (dx && at instanceof HTMLInputElement && at.type === 'range') {
+  const at = items[i], g = useGame.getState(), book = document.querySelector('[data-menu] .pages')
+  // In the field guide, left and right turn the page, unless you are choosing a tab. So do the shoulder buttons.
+  const leaf = hit(Pad.r1) ? 1 : hit(Pad.l1) ? -1 : book && !at?.closest('nav') ? dx : 0
+  if (dy || dx) repeat = leaf ? 0.6 : 0.22
+  // The right stick scrolls a long page. With nothing on it to press, so do up and down.
+  if (book && ry) book.scrollTop += ry * 900 * dt
+  const scrolled = book && dy && !book.querySelector('button') && book.scrollHeight > book.clientHeight + 1 ? book.scrollTop : -1
+  if (book && scrolled >= 0) book.scrollTop += dy * book.clientHeight * 0.4
+  if (leaf) document.querySelector<HTMLElement>(`[data-turn="${leaf}"]`)?.click()
+  else if (book && scrolled >= 0 && book.scrollTop !== scrolled) { /* Still more of the page to read. */ }
+  else if (dx && at instanceof HTMLInputElement && at.type === 'range') {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     set.call(at, String(Number(at.value) + dx * Number(at.step || 1) * 5))
     at.dispatchEvent(new Event('input', { bubbles: true }))
@@ -169,7 +177,6 @@ function menuPad(hit: (b: number) => boolean, ly: number, lx: number, dt: number
     items[i]?.focus()
     items[i]?.scrollIntoView({ block: 'nearest' })
   }
-  const g = useGame.getState()
   if (hit(Pad.cross)) (at ?? items[0])?.click()
   if ((g.screen === 'pause' || g.screen === 'guide') && (hit(Pad.circle) || hit(Pad.options) || (g.screen === 'guide' && hit(Pad.square)))) g.set({ screen: 'fly' })
 }
