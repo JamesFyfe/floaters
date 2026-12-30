@@ -1,6 +1,15 @@
 import { Color, Data3DTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, Matrix4, RGFormat, RGBAFormat, RepeatWrapping, type Texture, Vector2, Vector3, Vector4 } from 'three'
+import { journeyTuning } from '../config/tuning.ts'
+import { sim } from '../game/sim.ts'
+import { useGame } from '../state/store.ts'
 import { cloudNoiseSize } from '../game/noise.ts'
 import { lightAt, noisePixels, weatherPixels, weatherSize } from '../game/sky.ts'
+
+// The rate can stay set until launch, even after the lantern empties or she fills.
+export function givingLight() {
+  const { dock, light } = sim
+  return light.rate > 0 && light.carried > 0 && dock?.t === 1 && useGame.getState().journey.giants[dock.giant.name]?.light < journeyTuning.maxLight
+}
 
 /** Uniforms shared by reference: set once a frame, seen by every material. */
 export const air = {

@@ -3,13 +3,14 @@ import { Component, useEffect, useState, type ReactNode } from 'react'
 import { audio } from './audio/audio.ts'
 import { qualityPresets } from './config/tuning.ts'
 import { noisePixels, weatherPixels } from './game/sky.ts'
-import { sim } from './game/sim.ts'
+import { checkpoint, sim } from './game/sim.ts'
 import { Aircraft } from './scene/Aircraft.tsx'
 import { Creatures } from './scene/Creatures.tsx'
 import { Director } from './scene/Director.tsx'
 import { Motes } from './scene/Motes.tsx'
 import { Pipeline } from './scene/Pipeline.tsx'
 import { useGame } from './state/store.ts'
+import { Dawn } from './ui/Dawn.tsx'
 import { FieldGuide } from './ui/FieldGuide.tsx'
 import { Hud } from './ui/Hud.tsx'
 import { Pause } from './ui/Pause.tsx'
@@ -43,9 +44,14 @@ export function App() {
     return () => { removeEventListener('pointerdown', wake); removeEventListener('keydown', wake) }
   }, [])
   useEffect(() => {
-    const hide = () => { if (document.hidden && useGame.getState().screen === 'fly') useGame.getState().set({ screen: 'pause' }) }
+    const hide = () => {
+      if (!document.hidden) return
+      if (useGame.getState().screen === 'fly') useGame.getState().set({ screen: 'pause' })
+      else checkpoint()
+    }
+    addEventListener('pagehide', checkpoint)
     document.addEventListener('visibilitychange', hide)
-    return () => document.removeEventListener('visibilitychange', hide)
+    return () => { document.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', checkpoint) }
   }, [])
   return (
     <Boundary>
@@ -61,6 +67,7 @@ export function App() {
       {screen === 'title' && <Title ready={ready} />}
       {screen === 'fly' && <><Hud /><TouchControls /></>}
       {screen === 'pause' && <Pause />}
+      {(screen === 'dawn' || screen === 'end') && <Dawn end={screen === 'end'} />}
       {screen === 'guide' && <FieldGuide />}
     </Boundary>
   )

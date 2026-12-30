@@ -1,5 +1,8 @@
 import { Vector3 } from 'three'
+import { lightTuning as L } from '../../config/tuning.ts'
 import { useGame } from '../../state/store.ts'
+import { goals } from '../guide.ts'
+import { glowOf } from '../light.ts'
 import { bellyDepth, halfWidth } from '../giantShape.ts'
 import { discover, fromGiant, play, sim, type Drifter, type Giant } from '../sim.ts'
 import { present } from './giants.ts'
@@ -18,17 +21,25 @@ export function shelterOf(g: Giant, d: Drifter, to: Vector3) {
 }
 export function free(d: Drifter) { return d.alive && d.act !== 'caught' && d.act !== 'stuck' }
 
+// A captive belongs to the herd only once it is free. It is already grown.
+export function joinHerd(newborn: boolean) {
+  const { journey, set, screen } = useGame.getState()
+  if (screen === 'fly') set({ journey: { ...journey, young: journey.young + 1, bornToday: journey.bornToday + Number(newborn) } })
+}
+
 /** Brings a new one into the world. Returns its place in the list, or -1 if the sky is full. */
-export function born(at: Vector3, size = 9) {
+export function born(at: Vector3, captive = false) {
   const i = sim.drifters.findIndex((d) => !d.alive)
   if (i < 0) return -1
   const d = sim.drifters[i]
   d.alive = true; d.pos.copy(at); d.vel.set((chance() - 0.5) * 40, 10 + chance() * 25, (chance() - 0.5) * 40)
   d.act = 'home'; d.until = sim.time + 20; d.joined = 0; d.bored = 30; d.knows = false; d.friend = useGame.getState().friends; d.flip = 1; d.glow = 1
-  d.size = size + chance() * 6; d.grown = 0.25
+  d.size = (captive ? 14 : 9) + chance() * 6; d.grown = 0.25
+  counted.delete(d)
+  if (!captive) joinHerd(true)
   // The nearest Giant is as good a mother as any.
   let best = 1e9
-  sim.giants.forEach((g, k) => { if (!g.absent && g.pos.distanceTo(at) < best) { best = g.pos.distanceTo(at); d.home = k } })
+  sim.giants.forEach((g, k) => { if (!g.absent && !g.still && g.doing !== 'fall' && g.pos.distanceTo(at) < best) { best = g.pos.distanceTo(at); d.home = k } })
   return i
 }
 
@@ -53,9 +64,27 @@ function choose(d: Drifter, i: number) {
   d.act = 'home'
 }
 
+const counted = new WeakSet<Drifter>()
+const journeyGoal = goals.findIndex(g => g.id === 'journey')
+// A catch is final before the pilot can rest, even while the bell is still sinking.
+export function capture(d: Drifter) {
+  if (counted.has(d)) return true
+  const { journey, set, sandbox, goal, screen } = useGame.getState()
+  if (screen !== 'fly' || sandbox || goal < journeyGoal || !journey.young) {
+    d.act = 'home'
+    return false
+  }
+  counted.add(d)
+  d.act = 'caught'
+  d.until = sim.time + 60
+  set({ journey: { ...journey, young: journey.young - 1, lostToday: journey.lostToday + 1 } })
+  return true
+}
+
 export function stepDrifters(dt: number) {
   const { craft, time, day, hunt } = sim
   sim.timers.lost -= dt
+  const glow = glowOf()
   let close = 0
   const rude = craft.boosting || sim.speed > 285
   sim.drifters.forEach((d, i) => {
@@ -67,6 +96,7 @@ export function stepDrifters(dt: number) {
     d.flip = Math.min(1, d.flip + dt * 0.7)
     if (d.act === 'stuck') { d.glow = ease(d.glow, 0.25 + 0.5 * Math.max(0, Math.sin(time * 3 + d.phase)), 3, dt); d.vel.set(0, 0, 0); return }
     if (d.act === 'caught') {
+      if (!capture(d)) return
       d.vel.lerp(want.set(0, -34, 0), 1 - Math.exp(-dt * 0.6))
       d.pos.addScaledVector(d.vel, dt)
       d.glow = ease(d.glow, 0, 0.8, dt)
@@ -74,14 +104,14 @@ export function stepDrifters(dt: number) {
       return
     }
     if (rude && dist < 420 && d.bored <= 0 && !prey) { d.bored = (14 + (i % 5)) * (1.3 - d.friend); d.joined = 0; d.vel.addScaledVector(away.normalize(), 90); if (d.act === 'join' || d.act === 'dare') d.act = 'home' }
-    // Fear beats everything but being lost.
-    if (g.fear > 0.45 && d.act !== 'flee' && d.act !== 'hide' && present(g)) {
+    // Those already flying with you stay in formation when the herd scatters.
+    if (!d.joined && g.fear > 0.45 && d.act !== 'flee' && d.act !== 'hide' && present(g)) {
       d.act = 'flee'; d.joined = 0; d.until = time + 20
       const veil = sim.veils.find((v) => v.furl < 0.5 && v.pos.distanceTo(d.pos) < 4500)
       if (veil && i % 4 === 0 && !prey) d.act = 'hide'
     } else if ((d.act === 'flee' || d.act === 'hide') && g.fear < 0.25 && !prey && time > d.until) { d.act = 'home'; d.until = time + 6 }
     const scared = d.act === 'flee' || d.act === 'hide'
-    const joins = d.bored <= 0 && dist < (d.act === 'lost' ? 1600 : 900 + 500 * d.friend) && !sim.dock && !scared && sim.speed < 285 && day.night < 0.55 + 0.4 * d.friend + (d.act === 'lost' ? 1 : 0)
+    const joins = d.bored <= 0 && dist < (d.act === 'lost' ? 1600 : 900 + 500 * d.friend) + glow * L.joinRange && !sim.dock && !scared && sim.speed < 285 && day.night < 0.55 + 0.4 * d.friend + (d.act === 'lost' ? 1 : 0)
     let top = 75, sharp = 1.3
     if (joins) {
       d.joined += dt
@@ -110,7 +140,7 @@ export function stepDrifters(dt: number) {
           discover('drifter.game'); play('drifter', d.pos)
         } else if (time > d.until) d.act = 'join'
       }
-      if (d.joined > 70 + 60 * d.friend) { d.bored = 40; d.joined = 0; if (d.act !== 'lost') d.act = 'home' }
+      if (d.joined > 70 + 60 * d.friend + glow * L.joinSeconds) { d.bored = 40; d.joined = 0; if (d.act !== 'lost') d.act = 'home' }
       d.friend = Math.min(1, d.friend + dt * 0.004)
       if (dist < 240) close++
     } else {

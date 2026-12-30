@@ -3,9 +3,9 @@ import { useEffect } from 'react'
 import { Euler, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { audio } from '../audio/audio.ts'
 import { attitude } from '../game/flight.ts'
-import { goals } from '../game/guide.ts'
+import { goalPlace } from '../game/journey.ts'
 import { listen, readInput, takePhotoRequest } from '../game/input.ts'
-import { goalSpot, photographed, sim, stepSim } from '../game/sim.ts'
+import { photographed, sim, stepSim } from '../game/sim.ts'
 import { useGame } from '../state/store.ts'
 import { setLight } from './air.ts'
 import { followFree } from './chase.ts'
@@ -87,7 +87,7 @@ export function Director() {
     markerAt -= dt
     if (markerAt <= 0) {
       markerAt = 1 / 30
-      const spot = g.screen === 'fly' ? goalSpot(goals[g.goal].id) : null
+      const spot = g.screen === 'fly' ? goalPlace() : null
       if (!spot || sim.dock) { if (g.marker) g.set({ marker: null }) } else {
         const far = spot.distanceTo(craft.pos)
         up.copy(spot).project(cam)

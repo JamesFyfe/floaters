@@ -1,4 +1,6 @@
 import { Euler, Vector3 } from 'three'
+import { lightTuning as L } from '../../config/tuning.ts'
+import { gain } from '../light.ts'
 import { attitude } from '../flight.ts'
 import { discover, play, sim } from '../sim.ts'
 import { canyonOpen, thermalsNear } from '../sky.ts'
@@ -6,6 +8,16 @@ import { chance, clamp, ease, eat, spark, wrapAngle } from './world.ts'
 
 /** Lamps clean up what falls, and talk in light. Under them is the one nobody has seen whole. */
 const tmp = new Vector3(), want = new Vector3(), e = new Euler()
+
+let listening: typeof sim.beam | undefined, answer: number[] = [], quietUntil = 0
+function matches(presses: number[]) {
+  if (presses.length !== answer.length) return false
+  for (let i = 1; i < answer.length; i++) {
+    const gap = answer[i] - answer[i - 1]
+    if (Math.abs(presses[i] - presses[i - 1] - gap) > gap * L.lampTolerance + 1e-8) return false
+  }
+  return true
+}
 
 function stepLamps(dt: number) {
   const { craft, time, day, beam, below, fall, flash } = sim
@@ -15,15 +27,31 @@ function stepLamps(dt: number) {
   // They listen until you stop, then give the rhythm back with one beat more.
   beam.power = Math.max(0, beam.power - dt * 3)
   const { presses } = beam
-  if (presses.length && time - presses[presses.length - 1] > 1.7) {
-    if (sim.lamps.some((l) => l.pos.distanceTo(craft.pos) < 3800)) {
+  if (listening !== beam) { listening = beam; answer = []; quietUntil = 0 }
+  if (beam.replay.length && time > beam.from + beam.replay[beam.replay.length - 1] + 1) {
+    answer = beam.replay
+    beam.replay = []
+    discover('lamp.talk')
+  }
+  if (time < quietUntil) presses.length = 0
+  if (presses.length && time - presses[presses.length - 1] > L.lampPause) {
+    const lamp = sim.lamps.find(l => l.pos.distanceTo(craft.pos) < L.lampRange)
+    if (lamp && matches(presses)) {
+      quietUntil = time + L.lampWait
+      gain(L.lampReward, craft.pos, 'lamps')
+      for (const l of sim.lamps) {
+        l.lit = 3.2
+        spark('gold', l.pos, 90, { n: 48, life: 5, kick: 55, size: 10 })
+      }
+      play('lamp', lamp.pos)
+    } else if (lamp) {
       const first = presses[0], last = presses[presses.length - 1] - first, gap = presses.length > 1 ? last / (presses.length - 1) : 0.7
       beam.replay = [...presses.map((p) => p - first), last + gap]
       beam.from = time + 0.8
     }
-    beam.presses = []
+    answer = []
+    presses.length = 0
   }
-  if (beam.replay.length && time > beam.from + beam.replay[beam.replay.length - 1] + 1) { beam.replay = []; discover('lamp.talk') }
   let beside = false
   sim.lamps.forEach((l, i) => {
     const lead = sim.lamps[0]

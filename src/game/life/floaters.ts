@@ -30,8 +30,7 @@ export function giveBirth(f: Floater, count = 6) { if (f.birth < 0) { f.birth = 
 
 export function stepFloaters(dt: number) {
   const { craft, time, day, timers } = sim
-  if (day.dawn < 0.1) timers.birth = 0
-  else if (timers.birth === 0 && day.dawn > 0.8) {
+  if (timers.birth === 0 && day.dawn > 0.8 && sim.tod < 0.5) {
     timers.birth = 1
     const f = sim.floaters.reduce((b, o) => (o.pos.distanceTo(craft.pos) < b.pos.distanceTo(craft.pos) ? o : b))
     if (sim.drifters.filter((d) => !d.alive).length > 5) giveBirth(f)
@@ -71,10 +70,11 @@ export function stepFloaters(dt: number) {
         f.young--
         const a = chance() * 6.28
         at.set(f.pos.x + Math.cos(a) * f.r * 0.8, f.pos.y + f.r * 0.45, f.pos.z + Math.sin(a) * f.r * 0.8)
-        born(at)
-        spark('gold', at, 30, { n: 45, life: 7, kick: 25 })
-        play('drifter', at)
-        if (craft.pos.distanceTo(f.pos) < 2600) discover('floater.birth')
+        if (born(at) >= 0) {
+          spark('gold', at, 30, { n: 45, life: 7, kick: 25 })
+          play('drifter', at)
+          if (craft.pos.distanceTo(f.pos) < 2600) discover('floater.birth')
+        }
       }
       if (f.birth > 34) f.birth = -1
     }
@@ -93,7 +93,7 @@ export function stepFloaters(dt: number) {
 
     for (const g of sim.giants) {
       // Giants have the right of way.
-      if (g.absent) continue
+      if (g.absent || g.still) continue
       const x = f.pos.x - g.pos.x, z = f.pos.z - g.pos.z, d = Math.hypot(x, z) || 1
       if (d < f.r + 1650 * g.scale) { f.pos.x += (x / d) * 45 * dt; f.pos.z += (z / d) * 45 * dt }
     }

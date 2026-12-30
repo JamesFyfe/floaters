@@ -1,9 +1,11 @@
 import { Vector3 } from 'three'
+import { lightTuning as L } from '../../config/tuning.ts'
 import { useGame } from '../../state/store.ts'
+import { gain } from '../light.ts'
 import { attitude } from '../flight.ts'
 import { discover, play, sim, type Net } from '../sim.ts'
 import { canyonOpen } from '../sky.ts'
-import { born } from './drifters.ts'
+import { born, joinHerd } from './drifters.ts'
 import { chance, ease, spark } from './world.ts'
 
 /** Weavers hang nets of light across the canyons. You can find the gaps, or tear your way through. */
@@ -39,7 +41,7 @@ function hang(n: Net, near = 3000, far = 7500) {
 export function trap(n: Net) {
   const a = chance() * 6.28, q = n.r * 0.45
   onNet(n, Math.cos(a) * q, Math.sin(a) * q, tmp)
-  const i = born(tmp, 14)
+  const i = born(tmp, true)
   if (i < 0) return
   const d = sim.drifters[i]
   d.act = 'stuck'; d.grown = 1; n.captive = i
@@ -80,7 +82,7 @@ export function stepNets(dt: number) {
     if (n.woven > 0.6 && away < 1500) discover('weaver.copy')
     const c = n.captive >= 0 ? sim.drifters[n.captive] : null
     if (c && c.act !== 'stuck') n.captive = -1
-    if (c) {
+    else if (c) {
       if (away < 2500 && chance() < dt * 0.15) play('drifter', c.pos)
       if (c.pos.distanceTo(craft.pos) < 75) release(n)
     }
@@ -98,19 +100,25 @@ function release(n: Net) {
   const c = sim.drifters[n.captive]
   n.captive = -1
   c.act = 'home'; c.friend = 1; c.bored = 0; c.until = sim.time + 60; c.flip = 0
+  joinHerd(false)
   // Word gets round.
   for (const d of sim.drifters) if (d.alive) d.friend = Math.min(1, d.friend + 0.4)
   spark('gold', c.pos, 15, { n: 70, life: 5, kick: 35 })
   play('drifter', c.pos)
   discover('weaver.free')
+  gain(L.captiveReward, c.pos, 'captive')
 }
 
 function pass(n: Net, x: number, y: number) {
   const { craft } = sim
-  const clear = [...n.gaps, ...n.tears].some((g) => Math.hypot(x - g.x, y - g.y) < g.r)
-  if (clear) {
+  const inside = (g: Net['gaps'][number]) => Math.hypot(x - g.x, y - g.y) < g.r
+  const gap = n.gaps.some(inside)
+  if (gap || n.tears.some(inside)) {
     n.passes++
     discover('weaver.gap')
+    const { journey } = useGame.getState()
+    const id = `${journey.day}/net/${sim.nets.indexOf(n)}`
+    if (gap && !journey.taken.includes(id)) gain(L.netReward, craft.pos, 'net', id)
     play('net', craft.pos, 0.35)
     // They watched you do that. Twice, and they weave it.
     if (n.passes === 2 && sim.trail.length > 12) {

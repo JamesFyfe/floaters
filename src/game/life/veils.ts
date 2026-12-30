@@ -1,10 +1,13 @@
 import { Vector3 } from 'three'
+import { lightTuning as L } from '../../config/tuning.ts'
+import { gain } from '../light.ts'
 import { attitude } from '../flight.ts'
 import { discover, play, sim } from '../sim.ts'
 import { chance, ease, spark, wrapAngle } from './world.ts'
 
 /** Veils hang in the high haze and turn to the sun. They notice nothing but the air you move. */
 const tmp = new Vector3()
+const ready = new WeakMap<typeof sim.veils[number], number>()
 
 export function stepVeils(dt: number) {
   const { craft, day, time } = sim
@@ -31,7 +34,15 @@ export function stepVeils(dt: number) {
     const x = tmp.x * Math.cos(v.yaw) - tmp.z * Math.sin(v.yaw), off = tmp.x * Math.sin(v.yaw) + tmp.z * Math.cos(v.yaw)
     const beside = Math.abs(x) < v.long * 0.5 + 40 && Math.abs(tmp.y) < v.tall * 0.62 + 40 && v.furl < 0.5
     if (beside && Math.abs(off) < 150 && !sim.dock) {
-      if (v.touched > 5) { v.touched = 0; v.touchAt.copy(craft.pos); play('veil', craft.pos, 0.5 + 0.5 * chance()); discover('veil.ripple') }
+      if (v.touched > 5) {
+        v.touched = 0
+        v.touchAt.copy(craft.pos)
+        play('veil', craft.pos, 0.5 + 0.5 * chance())
+        discover('veil.ripple')
+        if (day.height > 0 && time >= (ready.get(v) ?? 0) && gain(L.veilReward, craft.pos, 'veil')) {
+          ready.set(v, time + L.veilWait)
+        }
+      }
       if (Math.abs(off) < 30) { sim.wind.y += 6; if (chance() < dt * 30) spark('teal', craft.pos, 10, { life: 4, size: 4 }) }
     }
     if (v.furl > 0.85 && tmp.length() < 1800) discover('veil.furl')

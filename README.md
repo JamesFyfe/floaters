@@ -24,7 +24,7 @@ The PS5 controller is the main one. Connect it, open the page and press any butt
 | R2 | Shift | Boost: hold. Heats the engine |
 | Right stick | Drag | Look around |
 | ✕ | P | Photo |
-| △ | F | Call to a creature |
+| △ | F | Call, give light in the den, or rest after dusk |
 | ○ | R | Land, launch |
 | R3 | C | Switch camera |
 | □ | G | Field guide |
@@ -33,9 +33,19 @@ The PS5 controller is the main one. Connect it, open the page and press any butt
 
 Phones and tablets get an on-screen stick and buttons.
 
-## The story so far
+## Carry the light
 
-The on-screen goals lead from a first dive to landing on a Giant, then to the Great Red Spot: a wall of cloud with a calm eye where every Giant gathers. The pause menu's "Go to" jumps to any of it. Sandbox turns off damage and overheating.
+Oona, Brim, Tull and Sorrel are six days from the Great Red Spot. The light they need to get there is sinking into the storm.
+
+Follow the first goals until you can land on Oona. Launch, dive and fly along the curved strings of gold. The deeper you go, the brighter each drop. The more you carry, the higher the Hunters will follow you. Hide in thick cloud, find an open Veil or a Floater's Tenders, or turn and hold their gaze. A hit costs you light. Losing the aircraft costs you all you carry.
+
+Land on a Giant's ring to give her your light. She holds 100. Anything left over goes with you to the next one. Each needs 30 to travel through the night. One night short and she falls behind. Two in a row and she stays behind, unless she is the last. The Hunters come for the young at dusk. A Drifter they take is gone for good.
+
+After dusk, land and press Call to rest until dawn. Stay out all night and you wake in the air near the herd. From the third day, watch where the Hunters take their light. Fly slowly beside the one who is changing and press Call to give her yours.
+
+On day six, cross the wall of the Great Red Spot and call in the eye. You can keep flying after the song. New journey in the pause menu keeps your settings and field guide. Go to and Moments leave your carried light behind unless Sandbox is on. The long fall in Moments leaves no fallen lights. Sandbox protects the aircraft, your light and the herd.
+
+The journey saves automatically every few seconds and when you pause or leave the tab. Continue returns you to the same Giant or to level flight where you left off. If that place is no longer safe, you return near the herd with an empty lantern.
 
 ## The aliens
 
@@ -45,15 +55,28 @@ Great events happen on their own, some of them rarely. "Moments" in the pause me
 
 ## Upgrades
 
-Finding things fills the field guide and earns Insight. Land on a Giant and open the guide to spend it on a stronger hull, engine cooling, boost, longer wings or a deeper voice. The hull opens the storm layer and the dark below it.
+Open the field guide while parked on a travelling Giant. She pays for each fitting out of her own light. The guide tells you if that would leave her short tonight.
+
+| Fitting | Light, in order | What changes |
+| --- | --- | --- |
+| Pressure hull | 25, 45 | Dive another 2 km each time |
+| Engine cooling | 20, 40 | Cool faster, even in warm air |
+| Boost | 25, 40 | More thrust |
+| Long wings | 25 | Turn tighter and fly slower |
+| Deep voice | 15 | Call farther and calm the herd faster |
+| Lantern | 25, 45 | Carry 90 light, then 130, up from 60 |
 
 ## Where things are
 
 | Path | Holds |
 | --- | --- |
-| `src/config/tuning.ts` | Every number worth changing: flight, heat, herd, layers, graphics |
+| `src/config/tuning.ts` | Every number worth changing: flight, heat, light, Hunters, nights, layers, graphics |
 | `src/game/flight.ts` | The flight model, plain TypeScript with tests |
-| `src/game/sim.ts` | The world each frame: its state, landing, discoveries, goals |
+| `src/game/sim.ts` | The world each frame: its state, landing, discoveries and the position of the herd |
+| `src/game/light.ts` | Fallen lights, gathering, spilling and giving |
+| `src/game/journey.ts` | Goals, the night crossing, the changing one, fittings and the ending |
+| `src/state/store.ts` | Saved journey, field notes, settings and instruments |
+| `src/ui/` | Flight instruments, touch controls, menus and the dawn and ending sheets |
 | `src/game/life/` | How the aliens behave, a file for each kind, with tests. `world.ts` holds what they share (food, time of day, loose lights), `events.ts` the storms, the great fall and the Moments |
 | `src/game/sky.ts`, `noise.ts` | The cloud map, rising air and light through the day. The shader and the rules share them |
 | `src/game/guide.ts` | Field guide text and the opening's goals |
@@ -64,7 +87,7 @@ Finding things fills the field guide and earns Insight. Land on a Giant and open
 | `src/scene/Veils.tsx`, `Nets.tsx`, `Lights.tsx` | See-through things, drawn after the clouds and hidden behind them by hand |
 | `src/scene/shaders/` | Clouds, sky, creatures. Flocks move in their vertex shaders; `tenderSpot` and `skimmerSpot` in `life/` repeat those paths for the photo rules, so change both together |
 | `src/audio/` | All sound, made in the browser from oscillators and noise. `audio.ts` mixes wind, engine and events, `music.ts` plays the slow music, `voices.ts` holds the creatures |
-| `scripts/shots.mjs` | Takes pictures of set scenes for checking changes |
+| `scripts/shots.mjs` | Captures set scenes including drops, loaded, giving, dimherd, changing, dawn and end |
 | `scripts/listen.mjs` | Records set scenes to WAV files for checking the sound |
 | `scripts/pad.mjs` | Checks the controls with a pretend PS5 controller |
 

@@ -35,7 +35,7 @@ export function TouchControls() {
       </div>
       <div className="big">
         {canLand && <button className="land" onClick={actions.land}>{docked ? 'Launch' : 'Land'}</button>}
-        <button {...hold('boost')}>Boost</button><button className="fold" {...hold('fold')}>Fold</button>
+        {!docked && <><button {...hold('boost')}>Boost</button><button className="fold" {...hold('fold')}>Fold</button></>}
       </div>
     </div>
   )

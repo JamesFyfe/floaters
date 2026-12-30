@@ -6,6 +6,21 @@ import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
 const scenes = {
+  drops: { sim: 1, run: `fly(7); sim.tod=.2
+    const n=nearestString(sim.craft.pos.set(0,-5000,-3000)), line=sim.light.drops.filter(d=>d.pos.y===n.y)
+    const a=line[0].pos, b=line.at(-1).pos, yaw=Math.atan2(a.z-b.z,b.x-a.x)
+    hold((a.x+b.x)/2+Math.sin(yaw)*680,a.y+40,(a.z+b.z)/2+Math.cos(yaw)*680,yaw)` },
+  loaded: { sim: .1, wait: 1200, run: `fly(8); wake(); sim.tod=.2; sim.light.carried=60; hold(0,-5300,-3000,0); window.pin(); sim.hunt.mode='trail'; sim.hunt.timer=0; sim.hunters.forEach(h=>h.pos.set(0,-5300,-2200))` },
+  giving: { wait: 950, run: `fly(8); wake(); sim.tod=.46; const g=sim.giants[0]; g.mood=1; g.glow=.3; sim.light.carried=60
+    sim.dock={giant:g,t:1,from:g.pos.clone(),fromQuat:g.quat.clone()}; setInterval(()=>{sim.look.pitch=-.28; sim.look.yaw=.5},5)` },
+  dimherd: { sim: 1, run: `fly(9); wake(); sim.tod=.21; const {giants}=game.getState().journey
+    sim.giants.slice(0,3).forEach((g,i)=>{ g.glow=[0,.3,1][i]; giants[g.name].light=g.glow*100; g.pos.set((i-1)*2250,1100,-9000); g.base=1100; g.scale=.62; g.yaw=1.57 })
+    hold(0,1150,-5800,0); sim.nose=true` },
+  changing: { sim: 1, run: `fly(9); const {journey,set}=game.getState(); set({journey:{...journey,day:4,changing:{given:38,state:'found'}}}); placeStage()
+    sim.tod=.2; sim.light.carried=32; follow(()=>sim.ember.pos,300,4,100,1.25)` },
+  dawn: { run: `fly(9); const {journey,set}=game.getState(); journey.giants.Oona.light=83; set({journey:{...journey,broughtToday:53,bornToday:2,lostToday:1,young:17}}); endNight()` },
+  end: { run: `fly(12); const {journey,set}=game.getState(); journey.giants.Ember={light:50,left:false,faltering:false}
+    set({journey:{...journey,day:6,changing:{state:'ember',given:90},broughtToday:126,bornToday:4,lostToday:2,young:18}}); stepJourney(0)` },
   title: { wait: 1500, run: '' },
   start: { run: 'fly(); sim.tod=.05' },
   noon: { run: 'fly(); sim.tod=.2; sim.craft.pos.set(3000,1800,2000)' },
@@ -73,6 +88,8 @@ const browser = await chromium.launch({ ...(process.env.CHROME ? { executablePat
     : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 })
 const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: Number(process.env.DPR ?? 1) })
+// Another edit during the shot must not reset the scene.
+await page.routeWebSocket(/.*/, () => {})
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(m.type(), m.text().slice(0, 900)) })
 page.on('pageerror', (e) => console.log('pageerror', e.message))
 for (const name of names.length ? names : Object.keys(scenes)) {
@@ -82,13 +99,19 @@ for (const name of names.length ? names : Object.keys(scenes)) {
   await page.waitForSelector('canvas', { timeout: 15000 })
   await page.waitForTimeout(800)
   await page.evaluate(async ([run, quality, bare]) => {
-    const { thermalsNear } = await import('/src/game/sky.ts')
+    // Use the same module instances as the game, including Vite's update timestamps.
+    window.moduleAt = (path) => import(performance.getEntriesByType('resource').find(e => new URL(e.name).pathname === path)?.name ?? path)
+    const { thermalsNear } = await window.moduleAt('/src/game/sky.ts')
     const near = () => thermalsNear(0, -4000, 1)[0]
     const fly = (goal = 0) => window.game.getState().set({ screen: 'fly', goal, quality })
     const wake = () => { const g = window.sim.giants[0]; g.awake = true; g.roll = 0; g.eye = 1; g.glow = 1 }
     window.sim.fade = 1
     if (bare) document.head.append(Object.assign(document.createElement('style'), { textContent: '.hud { display: none !important }' }))
-    const { show } = await import('/src/game/life/events.ts')
+    const { nearestString } = await window.moduleAt('/src/game/light.ts')
+    const { endNight, stepJourney } = await window.moduleAt('/src/game/journey.ts')
+    const { placeStage } = await window.moduleAt('/src/game/sim.ts')
+    void nearestString; void endNight; void stepJourney; void placeStage
+    const { show } = await window.moduleAt('/src/game/life/events.ts')
     // Keep the aircraft still, looking along a heading, or beside something that moves.
     const hold = (x, y, z, yaw) => { window.pin = () => { const c = window.sim.craft; c.pos.set(x, y, z); c.quat.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)) } }
     const follow = (at, x, y, z, yaw) => { window.pin = () => { const p = at(), c = window.sim.craft; c.pos.set(p.x + x, p.y + y, p.z + z); c.quat.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)) } }
@@ -99,12 +122,15 @@ for (const name of names.length ? names : Object.keys(scenes)) {
   }, [scenes[name].run, quality, !!process.env.BARE])
   // Some things take a while to happen: run the world on without drawing it.
   if (scenes[name].sim) await page.evaluate(async (seconds) => {
-    const { stepSim } = await import('/src/game/sim.ts')
+    const { stepSim } = await window.moduleAt('/src/game/sim.ts')
     for (let i = 0; i < seconds * 30; i++) { window.pin?.(); stepSim(1 / 30) }
     if (window.pin) setInterval(window.pin, 5)
     window.sim.fade = 1
   }, scenes[name].sim)
   await page.waitForTimeout(scenes[name].wait ?? 3500)
+  // Giving is over by the time the frame rate has been measured.
+  const brief = name === 'giving' || name === 'loaded'
+  if (brief) await page.screenshot({ path: `shots/${name}.png` })
   let fps = ''
   if (gpu) {
     fps = await page.evaluate(() => new Promise((done) => {
@@ -113,7 +139,7 @@ for (const name of names.length ? names : Object.keys(scenes)) {
       requestAnimationFrame(tick)
     }))
   }
-  await page.screenshot({ path: `shots/${name}.png` })
+  if (!brief) await page.screenshot({ path: `shots/${name}.png` })
   console.log(name, fps, await page.evaluate(() => `${window.sim.time.toFixed(1)}s scale ${window.sim.renderScale.toFixed(2)}`))
 }
 if (gpu) console.log(await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); const e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown GPU' }))

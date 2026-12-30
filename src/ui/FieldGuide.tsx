@@ -1,33 +1,38 @@
 import { useEffect, useRef } from 'react'
+import { journeyTuning as J } from '../config/tuning.ts'
 import { allEntries, guide } from '../game/guide.ts'
 import { sim } from '../game/sim.ts'
-import { insightLeft, nextLevel, upgrades } from '../game/upgrades.ts'
+import { fitUpgrade } from '../game/journey.ts'
+import { nextLevel, upgrades } from '../game/upgrades.ts'
 import { fillPrompts, prompts } from '../game/input.ts'
 import { useGame } from '../state/store.ts'
 
 export function FieldGuide() {
-  const { found, fitted, photos, device, set } = useGame()
+  const { found, fitted, journey, photos, device, set } = useGame()
   const back = useRef<HTMLButtonElement>(null)
   useEffect(() => back.current?.focus(), [])
-  const insight = insightLeft(found, fitted)
-  const parked = !!sim.dock
+  const name = sim.dock?.t === 1 ? sim.dock.giant.name : ''
+  const parked = journey.giants[name]
+  const night = !journey.done && journey.day < J.days
   return (
     <div className="sheet" data-menu>
       <header>
         <h1>Field guide</h1>
-        <p>{found.length} of {allEntries.length} pages, {insight} Insight to spend</p>
+        <p>{found.length} of {allEntries.length} pages</p>
         <button ref={back} onClick={() => set({ screen: 'fly' })}>Back to flying <kbd>{prompts[device].guide}</kbd></button>
       </header>
       <section className="shop">
         <h2>Upgrades</h2>
-        {!parked && <p>Land on a Giant to fit these.</p>}
+        {parked ? <p>{name} pays for fittings. She has {parked.light} light.{night && ` She needs ${J.nightCost} tonight.`}</p> : <p>Land on a travelling Giant to fit these.</p>}
         <div>
           {upgrades.map((u) => {
             const next = nextLevel(u, fitted), level = fitted[u.id] ?? 0
             return (
-              <button key={u.id} disabled={!parked || !next || next.cost > insight} onClick={() => { if (next) { set({ fitted: { ...fitted, [u.id]: level + 1 } }); sim.sounds.push({ kind: 'fit' }) } }}>
-                <b>{u.name}<em>{next ? next.cost : 'Fitted'}</em></b>
+              <button key={u.id} disabled={!parked || !next || next.cost > parked.light} onClick={() => fitUpgrade(u)}>
+                <b>{u.name}<em>{next ? `${next.cost} light` : 'Fitted'}</em></b>
                 <span>{next ? next.text : u.levels[u.levels.length - 1].text}</span>
+                {night && parked && next && next.cost <= parked.light && parked.light - next.cost < J.nightCost &&
+                  <small>{name} would be {J.nightCost - parked.light + next.cost} short tonight.</small>}
                 <i>{u.levels.map((_, i) => <s key={i} className={i < level ? 'on' : ''} />)}</i>
               </button>
             )

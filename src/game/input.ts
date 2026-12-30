@@ -40,7 +40,7 @@ export function listen(target: HTMLElement) {
     const g = useGame.getState()
     const a = keyActions[e.code]
     if (a && !e.repeat) {
-      if (g.screen === 'fly' || ((a === 'pause' || a === 'guide') && g.screen !== 'title')) { e.preventDefault(); actions[a]() }
+      if (g.screen === 'fly' || ((a === 'pause' || a === 'guide') && (g.screen === 'pause' || g.screen === 'guide'))) { e.preventDefault(); actions[a]() }
       return
     }
     if (g.screen === 'fly') {
@@ -69,7 +69,7 @@ export function listen(target: HTMLElement) {
 export function toggleAssist() {
   const g = useGame.getState()
   g.set({ assist: !g.assist })
-  g.toast({ title: g.assist ? 'Free flight' : 'Steady flight', text: g.assist ? 'Loops and rolls are yours.' : 'It banks and levels itself. No loops or rolls.' })
+  g.toast({ title: g.assist ? 'Free flight' : 'Steady flight' })
 }
 
 /** Dead zone, then a curve that is gentle near the middle. */
@@ -171,5 +171,5 @@ function menuPad(hit: (b: number) => boolean, ly: number, lx: number, dt: number
   }
   const g = useGame.getState()
   if (hit(Pad.cross)) (at ?? items[0])?.click()
-  if (g.screen !== 'title' && (hit(Pad.circle) || hit(Pad.options) || (g.screen === 'guide' && hit(Pad.square)))) g.set({ screen: 'fly' })
+  if ((g.screen === 'pause' || g.screen === 'guide') && (hit(Pad.circle) || hit(Pad.options) || (g.screen === 'guide' && hit(Pad.square)))) g.set({ screen: 'fly' })
 }

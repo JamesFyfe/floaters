@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import { beforeEach, expect, test } from 'vitest'
 import { useGame } from '../../state/store.ts'
+import { goals } from '../guide.ts'
 import { call, goTo, sim, stepSim } from '../sim.ts'
 import { giveBirth } from './floaters.ts'
 import { show, startFall } from './events.ts'
@@ -23,7 +24,7 @@ const sound = () => { for (const v of [...sim.drifters, ...sim.hunters, ...sim.g
 const homes = sim.giants.map((g) => g.pos.clone())
 beforeEach(() => {
   sim.giants.forEach((o, i) => { if (!o.absent) { o.pos.copy(homes[i]); if (i < 4) o.orbit = 0 } })
-  useGame.getState().set({ screen: 'fly', found: [], sandbox: true, assist: true, goal: 9 })
+  useGame.getState().set({ screen: 'fly', found: [], sandbox: true, assist: true, goal: goals.findIndex(g => g.id === 'free') })
   const g = sim.giants[0]
   g.awake = true; g.roll = 0; g.eye = 1
   sim.fall.next = 1e9; sim.storm.next = 1e9; sim.storm.left = 0; sim.timers.spin = 1e9
@@ -102,9 +103,11 @@ test('a Floater opens at dawn and lets the young out', () => {
   const f = sim.floaters[0]
   for (const d of sim.drifters.slice(12)) { d.alive = false; d.pos.y = -30000 }
   const before = sim.drifters.filter((d) => d.alive).length
+  const { young, bornToday } = useGame.getState().journey
   giveBirth(f, 5)
   run(36, undefined, () => f.pos.clone().add(new Vector3(0, 1800, 0)))
   expect(sim.drifters.filter((d) => d.alive).length).toBe(before + 5)
+  expect(useGame.getState().journey).toMatchObject({ young: young + 5, bornToday: bornToday + 5 })
   expect(found()).toContain('floater.birth')
 })
 
@@ -162,6 +165,7 @@ test('the old one falls through every layer and comes apart into light', () => {
   run(620, () => { sim.tod = 0.3; if (sim.giants.some((g) => g.doing === 'mourn')) mourned++ }, () => e.absent ? new Vector3(0, -6000, 0) : e.pos.clone().add(new Vector3(1500, 600, 1500)))
   console.log(found().join(' '))
   expect(sim.fall.on).toBe(false)
+  expect(sim.light.drops.filter(d => d.band < 0).length).toBeGreaterThanOrEqual(24)
   expect(mourned).toBeGreaterThan(600)
   for (const id of ['giant.fall', 'giant.mourn', 'lamp.feast', 'giant.motes']) expect(found()).toContain(id)
   sound()

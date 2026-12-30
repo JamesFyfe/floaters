@@ -1,9 +1,12 @@
 import { Euler, Quaternion, Vector3 } from 'three'
+import { hunterTuning as H } from '../../config/tuning.ts'
+import { goals } from '../guide.ts'
+import { glowOf, spill } from '../light.ts'
 import { useGame } from '../../state/store.ts'
 import { attitude } from '../flight.ts'
 import { discover, play, sim, type Drifter, type Hunter } from '../sim.ts'
-import { canyonOpen } from '../sky.ts'
-import { shelterOf } from './drifters.ts'
+import { cloudAt } from '../sky.ts'
+import { capture, shelterOf } from './drifters.ts'
 import { herdOf, present } from './giants.ts'
 import { chance, clamp, ease, spark } from './world.ts'
 
@@ -12,7 +15,6 @@ import { chance, clamp, ease, spark } from './world.ts'
  * Most tries fail. If you wander into their canyon they turn to you instead: one follows, then all of them.
  */
 const want = new Vector3(), tmp = new Vector3(), side = new Vector3(), q = new Quaternion(), e = new Euler()
-const near = 6000
 
 function go(mode: typeof sim.hunt.mode) { sim.hunt.mode = mode; sim.hunt.timer = 0; sim.hunt.held = 0 }
 
@@ -32,7 +34,7 @@ function pickPrey() {
 
 /** Sends the pack up to hunt a herd. Also called from the menu. */
 export function startHunt(herd = sim.giants.findIndex((g) => present(g) && g.roll === 0 && g.pos.distanceTo(sim.craft.pos) < 14000)) {
-  if (herd < 0) return false
+  if (herd < 0 || !present(sim.giants[herd])) return false
   const g = sim.giants[herd]
   sim.hunt.herd = herd
   sim.hunters.forEach((h, i) => { if (h.pos.distanceTo(g.pos) > 9000) h.pos.set(g.pos.x - 2600 + i * 130, -2300, g.pos.z + 3400) })
@@ -41,9 +43,55 @@ export function startHunt(herd = sim.giants.findIndex((g) => present(g) && g.rol
   return true
 }
 
+const gather = goals.findIndex(g => g.id === 'gather')
+function sheltered(p: Vector3) {
+  for (const f of sim.floaters) if (f.home < 0.6 && f.pos.distanceTo(p) < f.r * H.tenders) return true
+  for (const v of sim.veils) {
+    if (v.furl >= 0.5) continue
+    tmp.copy(p).sub(v.pos)
+    const c = Math.cos(v.yaw), s = Math.sin(v.yaw)
+    const x = Math.max(0, Math.abs(tmp.x * c - tmp.z * s) - v.long / 2)
+    const y = Math.max(0, Math.abs(tmp.y) - v.tall / 2)
+    if (x * x + y * y + (tmp.x * s + tmp.z * c) ** 2 < H.veil ** 2) return true
+  }
+  return false
+}
+
 function decide(dt: number) {
-  const { craft, hunt, day, time } = sim
-  const y = craft.pos.y, away = Math.min(...sim.hunters.map((h) => h.pos.distanceTo(craft.pos)))
+  const { craft, hunt, time } = sim
+  const { journey, screen } = useGame.getState()
+  const { changing } = journey
+  if (changing.state === 'gone' && hunt.mode === 'mourn') return
+  if (!hunt.dusk && screen === 'fly' && journey.day >= H.huntDay && sim.tod >= H.dusk && sim.tod < 0.5
+    && changing.state !== 'ember' && changing.state !== 'gone' && hunt.mode !== 'carry') {
+    hunt.dusk = startHunt(sim.giants.findIndex(g => present(g) && journey.giants[g.name]))
+  }
+  const y = craft.pos.y, loaded = sim.light.carried >= H.threshold
+  const glow = loaded ? glowOf() : 0, ceiling = H.ceiling + H.rise * glow
+  let away = Infinity
+  for (const h of sim.hunters) away = Math.min(away, h.pos.distanceTo(craft.pos))
+  const opening = useGame.getState().goal <= gather && !sim.light.carried
+  const friendly = changing.given > 0 || changing.state === 'gone' || changing.state === 'ember'
+  // After a hit or an escape they let a climbing pilot go. Diving again draws them back.
+  if (sim.dock || !loaded) hunt.breakHeight = -Infinity
+  const climbing = hunt.breakHeight !== -Infinity && y > hunt.breakHeight + H.climbAway
+  if (hunt.mode === 'trail' || hunt.mode === 'chase') {
+    hunt.sprint = loaded && sim.speed > H.breakSpeed + glow * H.extraSpeed ? hunt.sprint + dt : 0
+    if (hunt.sprint >= H.sprint) {
+      discover('hunter.outrun')
+      hunt.safeUntil = time + H.returnAfter
+      hunt.breakHeight = y
+      go('leave')
+      return
+    }
+    hunt.hidden = loaded && cloudAt(craft.pos.x, y, craft.pos.z) >= H.cloud ? hunt.hidden + dt : 0
+    if (sim.dock || friendly || opening || (loaded && (sheltered(craft.pos) || hunt.hidden >= H.hide + glow * H.extraHide))) {
+      hunt.safeUntil = time + H.returnAfter
+      hunt.breakHeight = y
+      go('leave')
+      return
+    }
+  } else hunt.hidden = hunt.sprint = 0
   hunt.timer += dt
   hunt.since += dt
   const prey = sim.drifters[hunt.prey] as Drifter | undefined
@@ -51,7 +99,8 @@ function decide(dt: number) {
   switch (hunt.mode) {
     case 'rest': case 'leave': {
       if (hunt.mode === 'leave' && hunt.timer > 45) go('rest')
-      if (y < -1700 && y > -6200 && hunt.timer > 5 && !sim.dock && sim.storm.power < 0.5 && !sim.fall.on) {
+      const seen = loaded ? y < Math.min(0, ceiling) && !sheltered(craft.pos) : y < H.notice && y > -6200
+      if (!friendly && !climbing && !opening && time >= hunt.safeUntil && seen && hunt.timer > 5 && !sim.dock && sim.storm.power < 0.5 && !sim.fall.on) {
         const { heading } = attitude(craft.quat)
         // They are never far away in here, only out of sight.
         if (away > 3500) sim.hunters.forEach((h, i) => {
@@ -62,15 +111,6 @@ function decide(dt: number) {
         go('trail')
         play('hunter', sim.hunters[0].pos)
         break
-      }
-      if (hunt.mode === 'rest') {
-        const hungry = hunt.since > 420 || (day.dusk > 0.5 && hunt.since > 90)
-        if (hungry && sim.storm.power < 0.3 && !sim.fall.on && startHunt()) break
-        if (away > near) {
-          // Nobody is looking, so rest under whichever herd is nearest to you.
-          const g = sim.giants.find((o) => present(o) && o.pos.distanceTo(craft.pos) < 14000)
-          if (g) { hunt.den.set(g.pos.x - 1500, -2700, g.pos.z + 1800); if (!canyonOpen(hunt.den.x, hunt.den.y, hunt.den.z)) hunt.den.x += 900 }
-        }
       }
       if (sim.fall.on && hunt.mode === 'rest') go('mourn')
       break
@@ -93,7 +133,7 @@ function decide(dt: number) {
       const g = sim.giants[prey.home], safe = prey.pos.distanceTo(shelterOf(g, prey, tmp)) < 260 * g.scale && g.fear > 0.4
       hunt.held = safe ? hunt.held + dt : 0
       // Fly in among them and they lose their nerve.
-      const you = Math.min(...sim.hunters.map((h) => h.pos.distanceTo(craft.pos)))
+      const you = away
       if (you < 260 && !sim.dock && (you < 140 || craft.boosting || sim.speed > 210 || prey.pos.distanceTo(craft.pos) < 260)) {
         prey.friend = 1
         discover('hunter.spoil')
@@ -109,18 +149,23 @@ function decide(dt: number) {
       break
     }
     case 'carry':
-      if (hunt.timer > 50) go('rest')
+      if (hunt.stole ? time >= hunt.safeUntil : hunt.timer > 50) {
+        hunt.stole = false
+        go('rest')
+        hunt.timer = 5
+      }
       break
     case 'trail': {
       // One comes to see what you are.
-      if (y > -900 || away > 4200) { go('leave'); break }
+      if (y > (loaded ? ceiling : -900) || away > 4200) { go('leave'); break }
       if (sim.speed > 235 || craft.boosting) hunt.timer += dt * 3
-      if (hunt.timer > 13) { go('chase'); hunt.faced = 0; play('hunter', sim.hunters[0].pos) }
+      if (hunt.timer > (loaded ? H.brightTrail : H.trail)) { go('chase'); hunt.faced = 0; play('hunter', sim.hunters[0].pos) }
       break
     }
     case 'chase': {
-      if (away > 2600 || y > -500 || hunt.timer > 75) {
+      if (away > H.escape || y > ceiling || hunt.timer > 75) {
         if (away > 60) discover('hunter.outrun')
+        if (loaded) { hunt.safeUntil = time + H.returnAfter; hunt.breakHeight = y }
         go('leave')
         break
       }
@@ -128,7 +173,7 @@ function decide(dt: number) {
       tmp.set(0, 0, -1).applyQuaternion(craft.quat)
       const facing = sim.hunters.some((h) => h.pos.distanceTo(craft.pos) < 1100 && side.copy(h.pos).sub(craft.pos).normalize().dot(tmp) > 0.93)
       hunt.faced = facing ? hunt.faced + dt : Math.max(0, hunt.faced - dt * 0.5)
-      if (hunt.faced > 1.8) { discover('hunter.face'); play('hunter', sim.hunters[0].pos); hunt.faced = 0; go('lead') }
+      if (hunt.faced > 1.8) { if (loaded) { hunt.safeUntil = time + H.gaze; hunt.breakHeight = y } discover('hunter.face'); play('hunter', sim.hunters[0].pos); hunt.faced = 0; go('lead') }
       break
     }
     case 'lead':
@@ -180,14 +225,15 @@ function aim(h: Hunter, i: number): [number, number] {
       // One hangs back and pushes the tired one along.
       if (i === 4) { want.copy(sim.hunters[5].pos).addScaledVector(tmp.copy(sim.hunters[5].vel).normalize(), -70); return [140, 1.6] }
       return [155, 0.8]
-    case 'mourn': { const b = sim.giants[sim.giants.length - 1].pos; return ring(b, 1700, clamp(b.y + 300, -6000, -1700), 0.07, 170) }
+    case 'mourn': { if (useGame.getState().journey.changing.state === 'gone') return ring(hunt.den, 550, hunt.den.y, 0.07, 90)
+      const b = sim.giants[sim.giants.length - 1].pos; return ring(b, 1700, clamp(b.y + 300, -6000, -1700), 0.07, 170) }
     case 'trail':
       if (i === 0) want.set(60, 30, 330).applyQuaternion(craft.quat).add(craft.pos)
       else want.set(h.slot.x * 5, 160 + 80 * i, 1500 + i * 60).applyQuaternion(craft.quat).add(craft.pos)
       return [sim.speed + 90, 1.2]
     case 'chase':
       want.set(h.slot.x * 0.25, h.slot.y * 0.4 + 6, 10 + (i > 2 ? 160 : 0)).applyQuaternion(craft.quat).add(craft.pos)
-      return [262, 1.1]
+      return [H.speed + (sim.light.carried >= H.threshold ? glowOf() * H.extraSpeed : 0), 1.1]
     case 'lead':
       want.copy(h.slot).applyQuaternion(craft.quat).add(craft.pos)
       return [sim.speed + 70, 2]
@@ -206,7 +252,7 @@ export function stepHunters(dt: number) {
     if (lead) want.add(craft.vel).clampLength(0, top)
     h.vel.lerp(want, 1 - Math.exp(-dt * sharp))
     // Never through a Giant, and never through each other.
-    for (const g of sim.giants) if (!g.absent && h.pos.distanceTo(g.pos) < 900 * g.scale) h.vel.addScaledVector(tmp.copy(h.pos).sub(g.pos).normalize(), 260 * dt)
+    for (const g of sim.giants) if (!g.absent && !g.still && h.pos.distanceTo(g.pos) < 900 * g.scale) h.vel.addScaledVector(tmp.copy(h.pos).sub(g.pos).normalize(), 260 * dt)
     for (const o of sim.hunters) if (o !== h) { const d = tmp.copy(h.pos).sub(o.pos).length(); if (d < 130 && d > 0.1) h.vel.addScaledVector(tmp, ((130 - d) / d) * dt * 1.6) }
     // Tenders drive them off their Floater.
     for (const f of sim.floaters) {
@@ -220,7 +266,13 @@ export function stepHunters(dt: number) {
     if (hunt.mode === 'lead' && d < 420) behind = true
     if (hunt.mode === 'leave' && i === 4 && d < 700 && hunt.timer > 8 && h.pos.distanceTo(sim.hunters[5].pos) < 160) discover('hunter.help')
     if (chase && d < 40) {
-      go('lead')
+      if (sim.light.carried >= H.threshold && spill(H.spill, craft.pos)) {
+        h.carry = 1
+        hunt.stole = true
+        hunt.breakHeight = craft.pos.y
+        hunt.safeUntil = time + H.returnAfter
+        go('carry')
+      } else go('lead')
       craft.vel.addScaledVector(tmp.copy(craft.pos).sub(h.pos).normalize(), 24)
       if (!useGame.getState().sandbox) craft.hull = Math.max(0, craft.hull - 0.12)
       sim.shake = 0.8; sim.rumble.high = 1; sim.rumble.low = 0.8
@@ -232,10 +284,10 @@ export function stepHunters(dt: number) {
       hunt.lunges++
       if (hunt.lucky && hunt.lunges > 1 && !prey.joined) {
         // It goes dim and sinks. Something bright goes with the pack.
-        prey.act = 'caught'; prey.until = time + 60
+        const taken = capture(prey)
         h.carry = 1
         spark('gold', prey.pos, 20, { n: 70, life: 6, kick: 30 })
-        if (craft.pos.distanceTo(prey.pos) < 3500) discover('hunter.kill')
+        if (taken && craft.pos.distanceTo(prey.pos) < 3500) discover('hunter.kill')
         go('carry')
         play('drifter', prey.pos)
       } else {

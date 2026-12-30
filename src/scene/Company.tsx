@@ -59,7 +59,8 @@ export function Company() {
       const o = groups.current[i]
       if (!o) return
       const far = g.pos.distanceTo(sim.craft.pos)
-      o.visible = far < 16000 && !g.absent
+      o.visible = far < 16000 && !g.absent && !g.still
+      if (!o.visible) return
       o.position.copy(g.pos); o.scale.setScalar(g.scale)
       o.children[0].rotation.y = g.yaw
       o.children[1].quaternion.copy(g.quat)

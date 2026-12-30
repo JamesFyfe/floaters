@@ -1,16 +1,17 @@
-import { heatTuning } from '../config/tuning.ts'
-import { allEntries } from './guide.ts'
+import { heatTuning, lightTuning } from '../config/tuning.ts'
+const { prices } = lightTuning
 
-export type UpgradeId = 'hull' | 'cooling' | 'engine' | 'wings' | 'voice'
+export type UpgradeId = 'hull' | 'cooling' | 'engine' | 'wings' | 'voice' | 'lantern'
 export type Upgrade = { id: UpgradeId; name: string; levels: { cost: number; text: string }[] }
 
-/** Fitted while parked on a Giant. Insight from the field guide pays for them. */
+/** Fitted while parked on a Giant. She pays with her own light. */
 export const upgrades: Upgrade[] = [
-  { id: 'hull', name: 'Pressure hull', levels: [{ cost: 40, text: 'Dive 2 km deeper: far enough to meet what lives in the storm.' }, { cost: 70, text: 'Another 2 km, into the hot dark.' }] },
-  { id: 'cooling', name: 'Engine cooling', levels: [{ cost: 30, text: 'Shed heat half as fast again.' }, { cost: 60, text: 'Shed heat twice as fast, even in warm air.' }] },
-  { id: 'engine', name: 'Boost', levels: [{ cost: 35, text: 'A third more push.' }, { cost: 60, text: 'Two thirds more. Hold on.' }] },
-  { id: 'wings', name: 'Long wings', levels: [{ cost: 35, text: 'More lift: tighter turns and slower flight without falling.' }] },
-  { id: 'voice', name: 'Deep voice', levels: [{ cost: 25, text: 'Your call carries twice as far and calms a herd faster.' }] },
+  { id: 'hull', name: 'Pressure hull', levels: [{ cost: prices.hull[0], text: 'Dive 2 km deeper: far enough to meet what lives in the storm.' }, { cost: prices.hull[1], text: 'Another 2 km, into the hot dark.' }] },
+  { id: 'cooling', name: 'Engine cooling', levels: [{ cost: prices.cooling[0], text: 'Shed heat half as fast again.' }, { cost: prices.cooling[1], text: 'Shed heat twice as fast, even in warm air.' }] },
+  { id: 'engine', name: 'Boost', levels: [{ cost: prices.engine[0], text: 'A third more push.' }, { cost: prices.engine[1], text: 'Two thirds more. Hold on.' }] },
+  { id: 'wings', name: 'Long wings', levels: [{ cost: prices.wings[0], text: 'More lift: tighter turns and slower flight without falling.' }] },
+  { id: 'voice', name: 'Deep voice', levels: [{ cost: prices.voice[0], text: 'Your call carries twice as far and calms a herd faster.' }] },
+  { id: 'lantern', name: 'Lantern', levels: [{ cost: prices.lantern[0], text: 'Carry up to 90 light.' }, { cost: prices.lantern[1], text: 'Carry up to 130 light.' }] },
 ]
 export type Fitted = Partial<Record<UpgradeId, number>>
 
@@ -22,10 +23,5 @@ export function modsFor(f: Fitted): Mods {
     cool: [1, 1.5, 2][l('cooling')], coolDeep: [0, 0.008, 0.03][l('cooling')],
     boost: [1, 1.33, 1.66][l('engine')], lift: l('wings') ? 1.3 : 1, voice: l('voice') ? 2 : 1,
   }
-}
-export function insightLeft(found: string[], fitted: Fitted) {
-  const earned = allEntries.reduce((n, e) => n + (found.includes(e.id) ? e.insight : 0), 0)
-  const spent = upgrades.reduce((n, u) => n + u.levels.slice(0, fitted[u.id] ?? 0).reduce((m, l) => m + l.cost, 0), 0)
-  return earned - spent
 }
 export const nextLevel = (u: Upgrade, fitted: Fitted) => u.levels[fitted[u.id] ?? 0]

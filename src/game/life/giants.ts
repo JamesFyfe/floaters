@@ -1,5 +1,6 @@
 import { Euler, Vector3 } from 'three'
-import { herdTuning, spotTuning } from '../../config/tuning.ts'
+import { herdTuning, journeyTuning, spotTuning } from '../../config/tuning.ts'
+import { goals } from '../guide.ts'
 import { useGame } from '../../state/store.ts'
 import { backHeight, eyeSpot, giantHalf, skinDistance } from '../giantShape.ts'
 import { discover, play, reach, sim, sing, toGiant, type Giant } from '../sim.ts'
@@ -12,7 +13,7 @@ import { chance, clamp, ease, eat, findFood, spark, wrapAngle } from './world.ts
 const asleepYaw = 1.2
 const local = new Vector3(), tmp = new Vector3(), tmp2 = new Vector3(), e = new Euler(), out = { x: 0, y: 0, z: 0 }
 
-export const present = (g: Giant) => g.awake && !g.absent && g.doing !== 'fall'
+export const present = (g: Giant) => g.awake && !g.absent && !g.still && g.doing !== 'fall'
 /** The Giants close enough to count as one herd, and the middle of them. */
 export function herdOf(g: Giant, reach = 9000) {
   const list = sim.giants.filter((o) => present(o) && o.pos.distanceTo(g.pos) < reach)
@@ -24,16 +25,11 @@ export function herdOf(g: Giant, reach = 9000) {
 /** Trust is saved with the game, but only when it has really changed. */
 let savedAt = 0
 function saveTrust() {
-  if (sim.time < savedAt) return
+  if (sim.time < savedAt && savedAt - sim.time <= 10) return
   savedAt = sim.time + 10
   const { trust, set } = useGame.getState()
   if (sim.giants.some((g) => Math.abs((trust[g.name] ?? 0.35) - g.trust) > 0.04)) set({ trust: Object.fromEntries(sim.giants.map((g) => [g.name, Math.round(g.trust * 100) / 100])) })
 }
-export function loadTrust() {
-  const { trust } = useGame.getState()
-  for (const g of sim.giants) g.trust = trust[g.name] ?? g.trust
-}
-
 export function scare(g: Giant, much: number) {
   g.mood = Math.max(0, g.mood - much)
   g.trust = Math.max(0, g.trust - much * 0.35)
@@ -59,7 +55,10 @@ function steer(g: Giant, dt: number) {
   if (g.doing === 'fall') return { aim: g.yaw + 0.02, speed: 0.12, turn: 0.02, height: g.pos.y }
   if (!g.awake) return { aim, speed, turn, height }
   aim = Math.atan2(sx, sz) + Math.sin(time * 0.011 + g.phase) * 0.22
-  if (!g.orbit && sd < 5000) g.orbit = 1500 + g.scale * 1000
+  const { goal, journey } = useGame.getState()
+  const travelling = journey.giants[g.name] && journey.day < journeyTuning.days
+  // An arriving Giant is still on the way through the wall until she reaches the eye.
+  if (!travelling && !g.orbit && sd < spotTuning.eye) g.orbit = 1500 + g.scale * 1000
 
   const elder = sim.giants[sim.giants.length - 1]
   const { list, mid } = herdOf(g)
@@ -89,6 +88,14 @@ function steer(g: Giant, dt: number) {
       }
     }
   }
+  if (g.orbit && g.doing !== 'mourn') aim = circle(spotTuning.x, spotTuning.z, g.orbit)
+  if (travelling && (goals[goal].id === 'journey' || sd < spotTuning.edge) && g.doing !== 'mourn') {
+    const z = sim.stage.z - journeyTuning.roam + (journey.giants[g.name]?.faltering ? journeyTuning.lag : 0)
+    if (g.doing !== 'feed' || Math.hypot(g.pos.x - sim.stage.x, g.pos.z - z) > journeyTuning.roam * 1.4) {
+      aim = circle(sim.stage.x, z, journeyTuning.roam)
+      turn = 0.09
+    }
+  }
   // She keeps what she has learned about you.
   const { craft } = sim, dx = craft.pos.x - g.pos.x, dz = craft.pos.z - g.pos.z, d = Math.hypot(dx, dz)
   if (g.trust > 0.65 && g.mood > 0.6 && d < 1300 && !hunted) speed *= 0.55
@@ -101,7 +108,7 @@ export function stepGiants(dt: number) {
   sim.nearest.d = 1e9
   sim.nearest.giant = null
   for (const g of sim.giants) {
-    if (g.absent) continue
+    if (g.absent || g.still) continue
     const t = time + g.phase
     if (!g.awake) {
       if (craft.pos.distanceTo(g.pos) < 2300) {
@@ -148,7 +155,7 @@ export function stepGiants(dt: number) {
     g.vel.set(-Math.sin(g.yaw), 0, -Math.cos(g.yaw)).multiplyScalar(herdTuning.speed * speed * (1 + alarm * 0.6))
     g.vel.y = falling ? -Math.min(26, 6 + sim.fall.t * 0.25) : clamp((sink - g.pos.y) * 0.12, -45, 45)
     for (const o of sim.giants) {
-      if (o === g || o.absent || !o.awake) continue
+      if (o === g || o.absent || o.still || !o.awake) continue
       // Room for each: they slide apart before their fins touch.
       const dx = g.pos.x - o.pos.x, dz = g.pos.z - o.pos.z, d = Math.hypot(dx, dz) || 1, room = 1150 * (g.scale + o.scale)
       if (d < room && Math.abs(g.pos.y - o.pos.y) < 420 * (g.scale + o.scale)) { const k = (1 - d / room) * 40; g.vel.x += (dx / d) * k; g.vel.z += (dz / d) * k }
@@ -157,7 +164,9 @@ export function stepGiants(dt: number) {
     // Those told to join in are counting up from below zero, and their voice comes with their light.
     if (g.sang < 0 && g.sang + dt >= 0 && craft.pos.distanceTo(g.pos) < 9000) sing(g, 0.5)
     g.sang += dt
-    g.glow += ((falling ? 0.04 : g.awake ? 0.25 + g.mood * 0.75 : 0.02) - g.glow) * dt * 0.5
+    const home = useGame.getState().journey.giants[g.name]
+    const glow = home ? home.light / journeyTuning.maxLight : 0.25 + g.mood * 0.75
+    g.glow += ((falling ? 0.04 : g.awake ? glow : 0.02) - g.glow) * dt * 0.5
     if (falling) { g.eye = Math.max(0, g.eye - dt * 0.012); g.mood = 0.5 }
 
     toGiant(g, craft.pos, local)

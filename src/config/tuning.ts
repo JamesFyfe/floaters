@@ -120,3 +120,30 @@ export const qualityPresets: Record<Quality, { label: string; dpr: number; cloud
   medium: { label: 'Medium', dpr: 1.25, cloudScale: 0.36, cloudSharp: 0.75, steps: 130, grow: 0.034, msaa: 2, motes: 1600 },
   high: { label: 'High', dpr: 1.75, cloudScale: 0.42, cloudSharp: 0.8, steps: 176, grow: 0.026, msaa: 4, motes: 2600 },
 }
+
+export const lightTuning = {
+  capacities: [60, 90, 130], maxGlow: 1.5, pickup: 45, cell: 3300, radius: 1,
+  minDrops: 5, upperMin: 7, maxDrops: 8, spacing: 90, bend: 0.055, attempts: 12,
+  brownChance: 0.35, brown: 2, stormTop: -4600, stormBase: -8000, stormMin: 5, stormMax: 9, dark: 15,
+  bands: [[-4000, -2000], [-5650, -5000], [-8000, -5900], [-10800, -8300]],
+  maxTaken: 2048, moteLift: 18, moteRate: 1, moteLimit: 12,
+  lampReward: 12, lampWait: 90, lampTolerance: 0.35, lampRange: 3800, lampPause: 1.7,
+  netReward: 10, captiveReward: 8, veilReward: 4, veilWait: 60, veilLimit: 30,
+  fallLines: 6, fallSpacing: 75, fallSpread: 2400, fallRise: 900, fallAttempts: 48,
+  joinRange: 1400, joinSeconds: 90,
+  giveSeconds: 2, trust: 0.002, pulseDecay: 2, minimumLoss: 5,
+  prices: { hull: [25, 45], cooling: [20, 40], engine: [25, 40], wings: [25], voice: [15], lantern: [25, 45] },
+} as const
+
+export const journeyTuning = {
+  start: { Oona: 30, Brim: 35, Tull: 25, Sorrel: 40 }, maxLight: 100, nightCost: 30,
+  days: 6, dusk: 0.5, night: 0.985, young: 16, ember: 90,
+  dawn: 0.025, warning: 0.42, fade: 0.9, startZ: -9000, outside: 12000, lag: 4000, roam: 3000,
+  changingDay: 3, revealDay: 4, sight: 3500, giftRange: 650, giftSpeed: 200, stillScale: 0.15, emberScale: 0.4, emberLight: 50,
+}
+
+export const hunterTuning = {
+  huntDay: 2, dusk: 0.415, climbAway: 650, threshold: 8, ceiling: -500, rise: 2300, notice: -1700, trail: 13, brightTrail: 5,
+  speed: 262, extraSpeed: 14, spill: 0.35, returnAfter: 35, gaze: 40,
+  cloud: 0.45, hide: 3, extraHide: 1.5, veil: 220, tenders: 2.3, escape: 2600, breakSpeed: 215, sprint: 1.25,
+}

@@ -53,7 +53,7 @@ in vec3 vLocal; in vec3 vWorld; in vec3 vN; in vec3 vObjN; in vec4 vKind;
 out vec4 outColor;
 uniform sampler3D uNoise;
 uniform float uClock; uniform float uGlow; uniform float uEye; uniform float uSang; uniform float uCalm; uniform float uDark; uniform float uShape; uniform float uOwn;
-uniform mat3 uTurn; uniform float uPale; uniform vec3 uLook; uniform vec3 uCraft; uniform vec3 uGlowTint; uniform float uScale;
+uniform mat3 uTurn; uniform float uPale; uniform vec3 uLook; uniform vec3 uCraft; uniform float uLantern; uniform float uStill; uniform vec3 uGlowTint; uniform float uScale;
 ${airGLSL}
 
 float bumpAt(vec3 p, float far) {
@@ -193,25 +193,37 @@ void main() {
   c += vec3(1.2, .22, .12) * gill * .28;
   float pulse = .72 + .28 * sin(uClock * .7 - L.z * .004);
   float glow = 0.;
+  // The flank lights spread into the skin as she fills, even in full sun.
+  float full = uGlow * (1. - uDark);
+  c += vec3(1., .43, .075) * uLantern * 85. / (35. + dot(toCraft, toCraft));
+  c += uGlowTint * full * full * (.08 + .32 * fres + (fin ? .5 * veins : 0.));
   if (body) {
     float an = atan(L.y, abs(L.x));
     for (int k = 0; k < 3; k++) {
       float row = abs(an - (.32 - float(k) * .34) - .05 * sin(L.z * .006 + float(k)));
       vec2 cell = vec2(fract(L.z / (46. + float(k) * 17.)) - .5, row * 7.5);
       float size = .10 + .05 * sin(floor(L.z / (46. + float(k) * 17.)) * 7.7);
+      size += .13 * full;
+      c += uGlowTint * full * (.65 + full) * (1. - smoothstep(.01, .13, row)) * pulse;
       glow += smoothstep(size, size * .25, length(cell)) * smoothstep(1400., 1150., abs(L.z));
     }
     // The landing ring on her back.
     float ring = length(vec2(L.x, L.z - ${padZ.toFixed(1)}));
     float dots = smoothstep(.55, .9, sin(atan(L.x, L.z - ${padZ.toFixed(1)}) * 14.));
-    if (L.y > 0. && uDark < .5) glow += smoothstep(5., 1.5, abs(ring - 52.)) * dots * 2.4 * smoothstep(.3, .6, uCalm) * (.7 + .3 * sin(uClock * 2.2));
+    if (L.y > 0. && uDark < .5) c += uGlowTint * (1. + uGlow) * smoothstep(5., 1.5, abs(ring - 52.)) * dots * 2.4 * smoothstep(.3, .6, uCalm) * (.7 + .3 * sin(uClock * 2.2));
   } else if (fin) {
     glow += smoothstep(.93, 1., sin(vKind.y * 46. + L.z * .02)) * smoothstep(.2, 1., vKind.y) * .7 + smoothstep(.9, 1., vKind.y) * .4;
   } else if (frond) glow += (.10 + .5 * smoothstep(.6, 1., barb) + .8 * pow(max(0., sin(vKind.y * 22. - uClock * 1.1 + vKind.z)), 10.));
   else if (tendril) glow += pow(max(0., sin(vKind.y * 60. - uClock * .8 + vKind.z)), 8.) * .8 + .12;
   else glow += (vKind.w > .5 ? smoothstep(.6, .85, vKind.y) * .8 : smoothstep(.9, 1., vKind.y) * .12) * smoothstep(.55, 1.1, need);
-  c += uGlowTint * glow * uGlow * need * (pulse + wave * 5.) * 1.5;
+  c += uGlowTint * glow * uGlow * max(need, 1.25 - uDark) * (pulse + wave * 5.) * 1.5;
   c += uGlowTint * wave * .10 * uGlow * need;
+
+  // The first slow beat beneath the folded fins.
+  if (uStill > 0.) {
+    float heart = exp(-dot(L, L) / 270000.);
+    c += uGlowTint * uGlow * (.04 + .48 * fres + heart * (.36 + 1.25 * h));
+  }
 
   // Eyes, one each side.
   if (body && uDark < .5) {

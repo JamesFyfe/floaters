@@ -1,8 +1,9 @@
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, ShapeGeometry, Shape, ExtrudeGeometry, Vector2, Vector3 } from 'three'
+import { glowOf } from '../game/light.ts'
 import { sim } from '../game/sim.ts'
-import { air, craftUniform } from './air.ts'
+import { air, givingLight, craftUniform } from './air.ts'
 import { nearLayer } from './Pipeline.tsx'
 
 const wingLong = 7.4
@@ -34,12 +35,12 @@ function flat(points: [number, number][]) {
 function painted(paint: string) {
   const m = new MeshStandardMaterial({ color: '#efeae0', roughness: 0.38, metalness: 0.12, side: DoubleSide })
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uZenith: air.uZenith, uHorizon: air.uHorizon, uSkyLit: skyLit })
+    Object.assign(s.uniforms, { uZenith: air.uZenith, uHorizon: air.uHorizon, uSkyLit: skyLit, uGold: gold })
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;')
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vAt;
-uniform vec3 uZenith; uniform vec3 uHorizon; uniform float uSkyLit;
+uniform vec3 uZenith; uniform vec3 uHorizon; uniform float uSkyLit; uniform float uGold;
 float line(float v, float at, float w) { float f = fwidth(v); return (1. - smoothstep(w, w + f, abs(v - at))) * min(1., w * 2. / f); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 { vec3 orange = vec3(.80, .17, .05), ink = vec3(.035, .035, .05); float seam = 0.; vec3 c = diffuseColor.rgb;
@@ -50,12 +51,15 @@ diffuseColor.rgb = mix(c, c * .45, clamp(seam, 0., 1.) * .8); }`)
   float e = dot(r, up), f = .05 + .55 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 4.);
   vec3 seen = e > 0. ? mix(uHorizon, uZenith, 1. - exp(-e * 3.5)) : uHorizon * vec3(.85, .66, .48);
   outgoingLight = mix(outgoingLight, seen * uSkyLit, f);
+  float lit = ${paint === wingPaint ? 'smoothstep(.45, 1.28, vAt.z) + .12' : 'smoothstep(.3, -.6, vAt.y) * smoothstep(3.6, 1., abs(vAt.z))'};
+  outgoingLight += vec3(1.85, .63, .055) * lit * uGold;
 }
 #include <opaque_fragment>`)
   }
   m.customProgramCacheKey = () => paint
   return m
 }
+const gold = { value: 0 }
 const skyLit = { value: 1 }
 const bodyPaint = `float z = vAt.z;
 c = mix(c, ink, 1. - smoothstep(-4.02, -4., z));
@@ -121,6 +125,7 @@ export function Aircraft() {
 
   useFrame(({ camera }, dt) => {
     const { craft } = sim
+    gold.value = glowOf() ** 2 + Math.max(0, sim.light.pulse) ** 3 + (givingLight() ? 0.55 : 0)
     craftUniform.value.copy(craft.pos)
     if (!root.current || !left.current || !right.current) return
     root.current.visible = !sim.nose

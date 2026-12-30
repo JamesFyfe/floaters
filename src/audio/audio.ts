@@ -1,11 +1,11 @@
 import type { PerspectiveCamera } from 'three'
 import { Quaternion, Vector3 } from 'three'
-import { spotTuning } from '../config/tuning.ts'
+import { hunterTuning, spotTuning } from '../config/tuning.ts'
 import { sim, type SoundEvent } from '../game/sim.ts'
 import { cloudAt, spotDistance } from '../game/sky.ts'
 import { useGame } from '../state/store.ts'
 import { Music } from './music.ts'
-import { between, clamp, filterOf, gainOf, makeNoise, makeRoom, panOf, pluck, thump, whoosh, type Bus } from './synth.ts'
+import { between, clamp, filterOf, gainOf, hz, makeNoise, makeRoom, panOf, pluck, send, thump, whoosh, type Bus } from './synth.ts'
 import { deepAnswer, drifterChatter, drum, flutter, found, giantSong, hunterCry, netHarp, playerCall, settle, shutter, thunder, type Live, type Place } from './voices.ts'
 
 const v = new Vector3(), inv = new Quaternion()
@@ -25,6 +25,7 @@ class GameAudio {
   private engine!: { gain: GainNode; hum: GainNode; filter: BiquadFilterNode; pitch: AudioParam[] }
   private live: (Live & { at: Vector3 })[] = []
   private was = { fold: 0, folding: false, boosting: false, giantAt: -99, chatterAt: 6 }
+  private light = { carried: 0, giving: false, hunted: false, gift: 0, last: -10, step: 0, tune: [] as number[] }
   private cloud = 0
   private cloudAt = 0
 
@@ -36,6 +37,7 @@ class GameAudio {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
     if (!Ctx) return
     const c = (this.ctx = new Ctx())
+    this.light.gift = useGame.getState().journey.changing.given
     this.noise = makeNoise(c)
     this.out = gainOf(c, 0)
     // Only catches the rare peak. Set lower it would pump the wind up and down.
@@ -128,10 +130,53 @@ class GameAudio {
     }
   }
 
+  private lightSounds(c: AudioContext, t: number) {
+    const { light, hunt } = sim, was = this.light, { life, music } = this
+    const gift = useGame.getState().journey.changing.given
+    const hunted = (hunt.mode === 'trail' || hunt.mode === 'chase') && light.carried >= hunterTuning.threshold
+    if (light.carried > was.carried && light.pulse > 0) {
+      // Keep the chord the string began on, even when the music moves on.
+      if (sim.time - was.last > 1.65 || sim.time < was.last || light.source !== 'drop') {
+        was.step = 0
+        was.tune = music.chord.tune
+      }
+      const i = was.step % 8
+      pluck(c, life, t, was.tune[i % 4] + (i >= 4 ? 12 : 0), .072, { long: 1.9, soft: 2.6, wet: .7 })
+      was.step++
+      was.last = light.source === 'drop' ? sim.time : -10
+    }
+    if (light.carried < was.carried && light.pulse < 0) {
+      thump(c, life, t + .08, .24, 165, 52, .85)
+      whoosh(c, life, this.noise, t, { long: .85, level: .24, from: 1100, to: 105, rise: .06 })
+    }
+    if (hunted && !was.hunted) {
+      thump(c, life, t, .17, 110, 73, 1.1, .5)
+      thump(c, life, t + .36, .14, 98, 55, 1.3, .5)
+    }
+    if ((light.rate > 0 && !was.giving) || gift > was.gift) {
+      const swell = gainOf(c, 0)
+      swell.gain.setValueAtTime(0, t)
+      swell.gain.linearRampToValueAtTime(.052, t + 1.25)
+      swell.gain.setTargetAtTime(0, t + 1.25, .48)
+      send(c, swell, life, 1, .8)
+      for (const note of music.chord.pad) {
+        const o = c.createOscillator()
+        o.frequency.value = hz(note)
+        o.connect(swell)
+        o.start(t); o.stop(t + 4.8)
+      }
+    }
+    was.carried = light.carried
+    was.giving = light.rate > 0
+    was.hunted = hunted
+    was.gift = gift
+  }
+
   update(dt: number, cam: PerspectiveCamera, day: number) {
     if (!this.ctx) { sim.sounds.length = 0; return }
     const c = this.ctx, g = useGame.getState(), t = c.currentTime, { craft } = sim, { was, wind, engine } = this
-    const flying = g.screen === 'fly', still = g.screen === 'pause' || g.screen === 'guide'
+    const flying = g.screen === 'fly', still = g.screen === 'pause' || g.screen === 'guide' || g.screen === 'dawn' || g.screen === 'end'
+    if (flying) this.lightSounds(c, t)
     const to = (p: AudioParam, value: number, k = 0.15) => p.setTargetAtTime(value, t, k)
     to(this.out.gain, g.volume * 1.5, 0.08)
     to(this.airOut.gain, still ? 0 : flying ? 1 : 0.6, 0.3)

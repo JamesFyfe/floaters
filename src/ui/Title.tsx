@@ -1,32 +1,32 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Restart } from './Pause.tsx'
 import { audio } from '../audio/audio.ts'
 import { prompts } from '../game/input.ts'
-import { sim } from '../game/sim.ts'
+import { newJourney } from '../game/journey.ts'
 import { useGame } from '../state/store.ts'
 
 export function Title({ ready }: { ready: boolean }) {
-  const { device, goal, found, set, toast } = useGame()
+  const { device, goal, journey, found, set, toast } = useGame()
+  const [confirm, ask] = useState(false)
   const go = useRef<HTMLButtonElement>(null)
-  useEffect(() => { if (ready) go.current?.focus() }, [ready])
+  useEffect(() => { if (ready) go.current?.focus() }, [ready, confirm])
   const begin = (fresh: boolean) => {
     audio.start()
-    if (fresh) set({ goal: 0, found: [], fitted: {} })
-    // Past the first meeting, she has already turned over.
-    const old = sim.giants[0]
-    if (!fresh && goal > 3) { old.awake = true; old.roll = 0; old.eye = 1 }
+    if (fresh) newJourney()
     set({ screen: 'fly' })
-    setTimeout(() => { if (audio.muted) toast({ title: 'Click once for sound', text: 'Browsers keep pages silent until a click or a key press.' }) }, 900)
+    setTimeout(() => { if (audio.muted) toast({ title: 'Click for sound' }) }, 900)
     if (device === 'touch') document.documentElement.requestFullscreen?.().catch(() => {})
   }
   const p = prompts[device]
-  const going = goal > 0 || found.length > 0
+  const going = goal > 0 || found.length > 0 || journey.day > 1 || journey.carried > 0
+  if (confirm) return <Restart cancel={() => ask(false)} start={() => begin(true)} />
   return (
     <div className="title" data-menu>
       <h1>Floaters</h1>
-      <p className="lead">Fold your wings to dive. Spread them to soar. Something out here is alive.</p>
+      <p className="lead">Bring light home to the herd.</p>
       <div className="row">
-        <button ref={go} className="main" disabled={!ready} onClick={() => begin(!going)}>{ready ? (going ? 'Continue' : 'Fly') : 'Making clouds…'}</button>
-        {going && <button onClick={() => begin(true)}>Start over</button>}
+        <button ref={go} className="main" disabled={!ready} onClick={() => begin(!going)}>{ready ? (going ? `Continue · Day ${journey.day}` : 'Fly') : 'Making clouds…'}</button>
+        {going && <button disabled={!ready} onClick={() => ask(true)}>Start over</button>}
       </div>
       <dl className="controls">
         <div><dt>{device === 'pad' ? 'Left stick' : device === 'keys' ? 'W A S D' : 'Left thumb'}</dt><dd>Roll and pitch</dd></div>
