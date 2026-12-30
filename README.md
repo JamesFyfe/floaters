@@ -19,7 +19,7 @@ The PS5 controller is the main one. Connect it, open the page and press any butt
 | PS5 | Keyboard and mouse | Does |
 | --- | --- | --- |
 | Left stick | W A S D or arrows | Roll and pitch. Hold it over to barrel roll or loop (Invert pitch is in the menu) |
-| L1, R1 | Q, E | Yaw. In the field guide L1 and R1 change section, left and right turn the page, and up and down choose a line |
+| L1, R1 | Q, E | Yaw. In the field guide L1 and R1 change section, the D-pad turns the page and the left stick moves around on it, across to the other column too |
 | R2 | Space | Fold the wings: hold to dive |
 | L2 | X | Spread the wings: hold to fly slowly and turn tightly |
 | ○ | Shift | Boost: hold. Heats the engine |

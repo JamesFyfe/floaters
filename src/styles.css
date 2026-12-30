@@ -160,7 +160,7 @@ table { border-spacing: 0 8px; } td { padding-right: 18px; vertical-align: top; 
 .flow .size { color: var(--pencil); font-style: italic; margin-bottom: 0.9em; }
 .plate { display: block; width: 100%; aspect-ratio: 1.6; object-fit: cover; filter: sepia(0.28) contrast(0.95); mix-blend-mode: multiply; outline: 1px solid var(--rule); outline-offset: 4px; }
 .plate.blank { outline-style: dashed; outline-color: var(--pencil); outline-offset: -1px; background: #38231a0d; }
-.notes { list-style: none; margin-top: 1.2em; } .notes li { break-inside: avoid; padding-bottom: 0.75em; }
+.notes { list-style: none; margin-top: 1.2em; } .notes li { break-inside: avoid; margin-bottom: 0.75em; }
 .notes h3, .notes p { display: inline; } .notes h3 { font-size: 1em; font-weight: 700; margin-right: 0.35em; } .notes .got h3 { color: var(--rust); }
 .notes li:not(.got) { color: var(--pencil); font-style: italic; } .notes li:not(.got) h3 { font-weight: 560; }
 .taped { position: relative; break-inside: avoid; padding: 0.5em; background: #fffdf6; box-shadow: 0 1px 5px #38231a55; transform: rotate(-0.8deg); } .taped img { display: block; width: 100%; aspect-ratio: 1.6; object-fit: cover; }
@@ -170,10 +170,11 @@ table { border-spacing: 0 8px; } td { padding-right: 18px; vertical-align: top; 
 .contents { list-style: none; margin: 0; padding: 0; height: 100%; display: grid; align-content: space-evenly; }
 .contents button { display: flex; align-items: baseline; gap: 0.6em; width: 100%; min-height: 2em; padding: 0 0.3em; background: none; text-align: left; } .contents button:hover { background: #38231a14; }
 .guide:not([data-device='touch']) .contents button:focus { background: #0b7f6b26; outline: 3px solid #0b7f6b; outline-offset: -3px; }
+[data-stop] { outline: none; border-radius: 3px; } [data-stop]:focus-visible, .guide[data-device='pad'] :is([data-stop], .shop button):focus { outline: 3px solid #0b7f6b; outline-offset: 3px; }
 .contents i { flex: 1; border-bottom: 2px dotted var(--rule); } .contents small { font-size: 0.86em; color: var(--pencil); } .contents b { min-width: 1.6em; text-align: right; font-weight: 560; } .contents .unmet span { color: var(--pencil); font-style: italic; }
-.shop button { display: grid; gap: 0.25em; width: 100%; min-height: 0; break-inside: avoid; margin-bottom: 0.9em; padding: 0.8em 1em; text-align: left; background: #38231a12; border: 1px solid var(--rule); } .shop button:hover:enabled { background: #38231a24; }
+.shop button { display: grid; gap: 0.25em; width: 100%; min-height: 0; break-inside: avoid; margin-bottom: 0.9em; padding: 0.8em 1em; text-align: left; background: #38231a12; border: 1px solid var(--rule); } .shop button:not([aria-disabled='true']):hover { background: #38231a24; }
 .shop b { display: flex; justify-content: space-between; } .shop em { font-style: normal; color: var(--rust); } .shop small { color: var(--rust); font-size: 0.9em; font-style: italic; }
-.shop button:disabled { cursor: default; background: none; } .shop button:disabled :is(b, em, span) { color: var(--pencil); } .shop i { display: flex; gap: 5px; margin-top: 0.2em; } .shop s { width: 22px; height: 5px; border-radius: 3px; background: #38231a30; } .shop s.on { background: var(--rust); }
+.shop button[aria-disabled='true'] { cursor: default; background: none; } .shop button[aria-disabled='true'] :is(b, em, span) { color: var(--pencil); } .shop i { display: flex; gap: 5px; margin-top: 0.2em; } .shop s { width: 22px; height: 5px; border-radius: 3px; background: #38231a30; } .shop s.on { background: var(--rust); }
 .album { height: 100%; } .album figure { display: inline-block; width: 46%; margin: 1em 2% 1.2em; vertical-align: top; } .album figure:nth-child(3n) { transform: rotate(1.1deg); } .album figcaption { font-style: italic; padding-top: 0.3em; text-align: center; }
 .turns { display: flex; justify-content: space-between; margin-top: 4px; } .turns button { background: none; } .turns button:hover:enabled { background: rgb(255 246 230 / 0.14); } .turns button:disabled { opacity: 0.4; cursor: default; } .turns kbd { margin: 0 4px; }
 /* A leaf lifts from one side, swings over the spine and lies down on the other. */

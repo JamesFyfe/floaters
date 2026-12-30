@@ -67,7 +67,7 @@ function Animal({ s }: { s: Species }) {
       <ul className="notes">
         {s.entries.map((e) => {
           const got = found.includes(e.id)
-          return <li key={e.id} className={got ? 'got' : ''}><h3>{e.title}</h3> <p>{got ? e.text : fillPrompts(e.hint, device)}</p></li>
+          return <li key={e.id} data-stop tabIndex={-1} className={got ? 'got' : ''}><h3>{e.title}</h3> <p>{got ? e.text : fillPrompts(e.hint, device)}</p></li>
         })}
       </ul>
     </>
@@ -87,7 +87,7 @@ function Upgrades() {
         {upgrades.map((u) => {
           const next = nextLevel(u, fitted), level = fitted[u.id] ?? 0
           return (
-            <button key={u.id} disabled={!parked || !next || next.cost > parked.light} onClick={() => fitUpgrade(u)}>
+            <button key={u.id} aria-disabled={!parked || !next || next.cost > parked.light} onClick={() => fitUpgrade(u)}>
               <b>{u.name}<em>{next ? `${next.cost} light` : 'Fitted'}</em></b>
               <span>{next ? next.text : u.levels[u.levels.length - 1].text}</span>
               {night && parked && next && next.cost <= parked.light && parked.light - next.cost < J.nightCost &&
@@ -106,7 +106,7 @@ function Photos({ photos }: { photos: Photo[] }) {
   if (!photos.length) return <><h1>Photos</h1><p className="size">Pictures you take on this flight go here. Press {prompts[device].photo} while flying.</p></>
   return (
     <div className="album">
-      {photos.map((p) => <figure className="taped" key={p.id}><img src={p.src} alt={p.caption} /><figcaption>{p.caption}</figcaption></figure>)}
+      {photos.map((p) => <figure data-stop tabIndex={-1} className="taped" key={p.id}><img src={p.src} alt={p.caption} /><figcaption>{p.caption}</figcaption></figure>)}
     </div>
   )
 }

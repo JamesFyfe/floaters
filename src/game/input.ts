@@ -152,46 +152,85 @@ export function readInput(dt: number) {
   rumble.low *= Math.exp(-dt * 2.2); rumble.high *= Math.exp(-dt * 6)
 }
 
-/** Up or down a page of the field guide: from line to line, or scrolling if there is nothing on it to press. */
+/** What can be picked out on the open pages of the field guide, in reading order. */
+const stops = (book: Element) => [...book.querySelectorAll<HTMLElement>('button, [data-stop]')]
+function pick(e?: HTMLElement) {
+  e?.focus()
+  e?.scrollIntoView({ block: 'nearest' })
+}
+/** A tick box is small, so its whole line counts. */
+const place = (e: HTMLElement) => (e.closest('label') ?? e).getBoundingClientRect()
+
+/** Up or down a page of the field guide: from line to line, or scrolling if there is nothing on it to pick. */
 export function stepPage(way: number) {
   const book = document.querySelector('[data-menu] .pages')
   if (!book) return
-  const lines = [...book.querySelectorAll<HTMLElement>('button:not(:disabled)')], i = lines.indexOf(document.activeElement as HTMLElement)
+  const lines = stops(book), i = lines.indexOf(document.activeElement as HTMLElement)
   if (!lines.length) book.scrollTop += way * book.clientHeight * 0.4
-  const next = lines[i < 0 ? (way > 0 ? 0 : lines.length - 1) : (i + way + lines.length) % lines.length]
-  next?.focus()
-  next?.scrollIntoView({ block: 'nearest' })
+  pick(lines[i < 0 ? (way > 0 ? 0 : lines.length - 1) : (i + way + lines.length) % lines.length])
 }
 
-/** D-pad or left stick moves between buttons; cross presses; circle goes back. */
+/** The stick goes to whatever is nearest that way on the screen, so pushing sideways changes column. */
+function moveTo(items: HTMLElement[], dx: number, dy: number, book: Element | null) {
+  const at = items.indexOf(document.activeElement as HTMLElement)
+  const edge = book ? book.getBoundingClientRect() : null, spine = edge ? (edge.left + edge.right) / 2 : 0
+  const onRight = (e: HTMLElement) => { const r = place(e); return (r.left + r.right) / 2 > spine }
+  if (at < 0) return pick((dx > 0 && book && items.find(onRight)) || items[dy < 0 ? items.length - 1 : 0])
+  const a = place(items[at])
+  let best: HTMLElement | undefined, least = Infinity
+  for (const e of items) {
+    if (e === items[at]) continue
+    const b = place(e), across = Math.max(b.left - a.right, a.left - b.right), down = Math.max(b.top - a.bottom, a.top - b.bottom)
+    const ahead = dx ? (dx > 0 ? b.left - a.right : a.left - b.right) : dy > 0 ? b.top - a.bottom : a.top - b.bottom
+    // Taped photos sit at an angle, so their corners may overlap a little.
+    if (ahead < -8 || (book && dy && across > -8)) continue
+    const middle = dx ? Math.abs(a.top + a.bottom - b.top - b.bottom) : Math.abs(a.left + a.right - b.left - b.right)
+    const far = Math.max(0, ahead) + 2 * Math.max(0, dx ? down : across) + middle * 0.1
+    if (far < least) { least = far; best = e }
+  }
+  if (!best && dy) {
+    // Off the end of a column: on to the other page, or round again.
+    const other = book ? items.filter((e) => onRight(e) !== onRight(items[at])) : [], rest = other.length ? other : items
+    best = rest[dy > 0 ? 0 : rest.length - 1]
+  }
+  pick(best)
+}
+
+/** The left stick moves around the screen; the D-pad goes through the buttons in order; cross presses; circle goes back. */
 function menuPad(hit: (b: number) => boolean, ly: number, lx: number, ry: number, dt: number) {
   repeat -= dt
   if (!lx && !ly) repeat = 0
-  const step = (v: number) => (Math.abs(v) > 0.45 && repeat <= 0 ? Math.sign(v) : 0)
-  const dy = (hit(Pad.down) ? 1 : hit(Pad.up) ? -1 : 0) || step(ly)
-  const dx = (hit(Pad.right) ? 1 : hit(Pad.left) ? -1 : 0) || (dy ? 0 : step(lx))
+  const dy = hit(Pad.down) ? 1 : hit(Pad.up) ? -1 : 0, dx = hit(Pad.right) ? 1 : hit(Pad.left) ? -1 : 0
+  // The stick goes one way at a time, whichever it leans to most.
+  const lean = repeat <= 0 && Math.max(Math.abs(lx), Math.abs(ly)) > 0.45, flat = Math.abs(lx) > Math.abs(ly)
+  const sx = lean && flat ? Math.sign(lx) : 0, sy = lean && !flat ? Math.sign(ly) : 0
   const items = [...document.querySelectorAll<HTMLElement>('[data-menu] button:not(:disabled, [inert] *), [data-menu] input')]
   let i = items.indexOf(document.activeElement as HTMLElement)
   const at = items[i], g = useGame.getState(), book = document.querySelector('[data-menu] .pages')
-  if (dy || dx) repeat = book && dx ? 0.6 : 0.22
+  if (sx || sy) repeat = 0.22
   if (book) {
-    // The field guide: shoulder buttons change section, left and right turn the page, and up and down stay on it.
+    // The field guide: shoulder buttons change section, only the D-pad turns the page, and the stick moves around on it.
     const tabs = [...document.querySelectorAll<HTMLElement>('[data-menu] [data-section]')]
     const way = hit(Pad.r1) ? 1 : hit(Pad.l1) ? -1 : 0
     if (way) tabs[(tabs.findIndex((t) => t.ariaPressed === 'true') + way + tabs.length) % tabs.length]?.click()
     else if (dx) document.querySelector<HTMLElement>(`[data-turn="${dx}"]`)?.click()
     else if (dy) stepPage(dy)
+    else if (sx || sy) {
+      const lines = stops(book)
+      if (lines.length) moveTo(lines, sx, sy, book); else stepPage(sy)
+    }
     book.scrollTop += ry * 900 * dt
   }
-  else if (dx && at instanceof HTMLInputElement && at.type === 'range') {
+  else if ((dx || sx) && at instanceof HTMLInputElement && at.type === 'range') {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-    set.call(at, String(Number(at.value) + dx * Number(at.step || 1) * 5))
+    set.call(at, String(Number(at.value) + (dx || sx) * Number(at.step || 1) * 5))
     at.dispatchEvent(new Event('input', { bubbles: true }))
-  } else if (dy || dx) {
+  } else if (sx || sy) moveTo(items, sx, sy, null)
+  else if (dy || dx) {
     i = (i + (dy || dx) + items.length) % Math.max(1, items.length)
-    items[i]?.focus()
-    items[i]?.scrollIntoView({ block: 'nearest' })
+    pick(items[i])
   }
-  if (hit(Pad.cross)) (at ?? items[0])?.click()
+  // A note or a photo has nothing to press, so cross reads on.
+  if (hit(Pad.cross)) (book && document.activeElement?.matches('[data-stop]') ? document.querySelector<HTMLElement>('[data-turn="1"]') : at ?? items[0])?.click()
   if ((g.screen === 'pause' || g.screen === 'guide') && (hit(Pad.circle) || hit(Pad.options) || (g.screen === 'guide' && hit(Pad.square)))) g.set({ screen: 'fly' })
 }
