@@ -43,6 +43,10 @@ for (const [b, name, sign] of [[4, 'L1', -1], [5, 'R1', 1]]) {
   check(`${name} yaws`, await read(() => window.sim.controls.yaw) * sign > 0.6)
   await hold(b, 0); await page.waitForTimeout(500)
 }
+await press(10)
+await read(() => { window.low = 1; const { sim } = window, id = setInterval(() => { const { x, z } = sim.craft.quat; window.low = Math.min(window.low, 1 - 2 * (x * x + z * z)) }, 16); setTimeout(() => clearInterval(id), 3500) })
+await axis(0, 1); await page.waitForTimeout(3000); await axis(0, 0)
+check('holding the stick over rolls right upside down, even after a click of it', await read(() => window.low) < -0.9)
 await press(0)
 await page.waitForTimeout(500)
 check('cross takes a photo', await read(() => window.game.getState().photos.length) === 1)

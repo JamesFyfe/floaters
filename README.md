@@ -29,7 +29,7 @@ The PS5 controller is the main one. Connect it, open the page and press any butt
 | D-pad down | R | Land, launch |
 | R3 | C | Switch camera |
 | □ | G | Field guide |
-| L3 | H | Free or steady flight. Steady levels itself and can't roll over |
+| In the menu | H | Free or steady flight. Steady levels itself and can't roll over |
 | Options | Esc | Menu: graphics, time of day, go to a layer, sandbox |
 
 Phones and tablets get an on-screen stick and buttons.

@@ -6,7 +6,7 @@ import { call, landOrLaunch, sim } from './sim.ts'
  * One place that turns a controller, keyboard, mouse or touch into the same controls.
  * The PS5 controller comes first: browsers give it the standard layout below.
  */
-const Pad = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 } as const
+const Pad = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, r3: 11, up: 12, down: 13, left: 14, right: 15 } as const
 
 export const prompts: Record<Device, Record<string, string>> = {
   pad: { fold: 'R2', slow: 'L2', boost: '○', photo: '✕', call: '△', land: 'D-pad ↓', camera: 'R3', yaw: 'L1 and R1', guide: '□', pause: 'Options', accept: '✕' },
@@ -106,7 +106,6 @@ export function readInput(dt: number) {
     if (hit(Pad.down)) actions.land()
     if (hit(Pad.square) || hit(Pad.create)) actions.guide()
     if (hit(Pad.options)) actions.pause()
-    if (hit(Pad.l3)) toggleAssist()
     if (hit(Pad.r3)) actions.camera()
   }
   // Circle also closes menus, so only a press that began in flight boosts.

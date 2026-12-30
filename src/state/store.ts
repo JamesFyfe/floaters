@@ -30,7 +30,7 @@ export function firstDay(): Journey {
   return { day: 1, giants, young: J.young, changing: { given: 0, state: 'hidden' }, broughtToday: 0, bornToday: 0, lostToday: 0, done: false, carried: 0, taken: [] }
 }
 
-type Saved = { journey: Journey; quality: Quality; invert: boolean; volume: number; music: number; steady: boolean; sandbox: boolean; found: string[]; fitted: Fitted; goal: number; rumble: boolean; trust: Record<string, number>; friends: number }
+type Saved = { journey: Journey; quality: Quality; invert: boolean; volume: number; music: number; level: boolean; sandbox: boolean; found: string[]; fitted: Fitted; goal: number; rumble: boolean; trust: Record<string, number>; friends: number }
 function load(): Partial<Saved> {
   try {
     return JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Saved>
@@ -69,7 +69,7 @@ function validJourney(j: Journey, capacity: number) {
 export function migrate(save: Partial<Saved>) {
   const clean: Partial<Saved> = {}
   if (!save || typeof save !== 'object') save = {}
-  for (const k of ['steady', 'sandbox', 'invert', 'rumble'] as const) if (typeof save[k] === 'boolean') clean[k] = save[k]
+  for (const k of ['level', 'sandbox', 'invert', 'rumble'] as const) if (typeof save[k] === 'boolean') clean[k] = save[k]
   for (const k of ['volume', 'music', 'friends'] as const) if (unit(save[k]!)) clean[k] = save[k]
   if (save.quality && ['low', 'medium', 'high'].includes(save.quality)) clean.quality = save.quality
   if (Array.isArray(save.found)) clean.found = save.found.filter(v => typeof v === 'string')
@@ -134,7 +134,8 @@ export const useGame = create<Game>((set) => ({
   invert: saved.invert ?? false,
   volume: saved.volume ?? 0.8,
   music: saved.music ?? 0.8,
-  assist: saved.steady ?? touchFirst,
+  // Saved as `level`: the older `steady` was too easily switched on by a click of the stick.
+  assist: saved.level ?? touchFirst,
   sandbox: saved.sandbox ?? false,
   rumble: saved.rumble ?? true,
   found: saved.found ?? [],
@@ -157,6 +158,6 @@ export const useGame = create<Game>((set) => ({
 export function saveGame(s: Game) {
   try {
     const { quality, invert, volume, music, assist, sandbox, found, fitted, goal, journey, rumble, trust, friends } = s
-    localStorage.setItem(key, JSON.stringify({ quality, invert, volume, music, steady: assist, sandbox, found, fitted, goal, journey, rumble, trust, friends } satisfies Saved))
+    localStorage.setItem(key, JSON.stringify({ quality, invert, volume, music, level: assist, sandbox, found, fitted, goal, journey, rumble, trust, friends } satisfies Saved))
   } catch { /* private browsing: play without saving */ }
 }
