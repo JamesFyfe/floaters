@@ -4,7 +4,7 @@ import { allEntries, guide, type Species } from '../game/guide.ts'
 import { sim } from '../game/sim.ts'
 import { fitUpgrade } from '../game/journey.ts'
 import { nextLevel, upgrades } from '../game/upgrades.ts'
-import { fillPrompts, prompts } from '../game/input.ts'
+import { fillPrompts, prompts, stepPage } from '../game/input.ts'
 import { useGame, type Photo } from '../state/store.ts'
 
 const plates = import.meta.glob<string>('./plates/*.webp', { eager: true, import: 'default', query: '?url' })
@@ -14,10 +14,12 @@ const plateOf = (s: Species) => plates[`./plates/${s.id}.webp`]
 const perSpread = 8, upgradesAt = guide.length + 1, photosAt = guide.length + 2
 const folio = (spread: number) => spread * 2 + 1
 /** Where the book was last left open, and how much was in it then. */
-let leftAt = 0, notes = -1
+let leftAt = 0, animal = 1, notes = -1
 
 function opening() {
   const { found } = useGame.getState()
+  // A new journey starts with a new book.
+  if (found.length < notes) { leftAt = 0; animal = 1; notes = -1 }
   if (sim.dock?.t === 1) return upgradesAt
   // Something new since last time: open at that animal.
   if (notes >= 0 && found.length > notes) {
@@ -30,7 +32,7 @@ function opening() {
 function Contents({ go }: { go: (n: number) => void }) {
   const { found, photos } = useGame()
   const line = (n: number, name: string, count: string, known = true) => (
-    <li key={n}><button className={known ? '' : 'unmet'} onClick={() => go(n)}><span>{name}</span><i /><small>{count}</small><b>{folio(n)}</b></button></li>
+    <li key={n}><button data-line={n} className={known ? '' : 'unmet'} onClick={() => go(n)}><span>{name}</span><i /><small>{count}</small><b>{folio(n)}</b></button></li>
   )
   return (
     <>
@@ -139,7 +141,7 @@ export function FieldGuide() {
   const last = photosAt + Math.max(0, Math.ceil(photos.length / perSpread) - 1)
   const [at, setAt] = useState(() => Math.min(opening(), last))
   const [from, setFrom] = useState<number | null>(null)
-  const back = useRef<HTMLButtonElement>(null), book = useRef<HTMLDivElement>(null), swipe = useRef<{ x: number; y: number } | null>(null)
+  const book = useRef<HTMLDivElement>(null), swipe = useRef<{ x: number; y: number } | null>(null)
   const go = (n: number) => {
     if (n < 0 || n > last || n === at) return
     setFrom(matchMedia('(prefers-reduced-motion: reduce)').matches ? null : at)
@@ -147,26 +149,34 @@ export function FieldGuide() {
   }
   useEffect(() => {
     leftAt = at
+    if (at > 0 && at < upgradesAt) animal = at
     notes = useGame.getState().found.length
     book.current?.scrollTo(0, 0)
     // The line you pressed may have gone with its page. Go on to the next one, so pressing again never closes the book.
     const on = document.activeElement
-    if (on === document.body || on?.matches(':disabled')) document.querySelector<HTMLElement>(`[data-turn="${at < last ? 1 : -1}"]`)?.focus()
+    // On the contents page, start from the animal you were last reading about.
+    if (at === 0) book.current?.querySelector<HTMLElement>(`[data-line="${animal}"]`)?.focus({ preventScroll: useGame.getState().device === 'touch' })
+    else if (on === document.body || on?.matches(':disabled')) document.querySelector<HTMLElement>(`[data-turn="${at < last ? 1 : -1}"]`)?.focus()
   }, [at, last])
-  useEffect(() => back.current?.focus(), [])
   useEffect(() => {
     if (from === null) return
     const t = setTimeout(() => setFrom(null), 560)
     return () => clearTimeout(t)
   }, [from, at])
+  // One listener for as long as the book is open: the first key after using the controller redraws the prompts.
+  const turnTo = useRef(go), here = useRef(at)
+  useLayoutEffect(() => { turnTo.current = go; here.current = at })
   useEffect(() => {
     const turn = (e: KeyboardEvent) => {
       const way = e.code === 'ArrowRight' || e.code === 'PageDown' ? 1 : e.code === 'ArrowLeft' || e.code === 'PageUp' ? -1 : 0
-      if (way && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); go(at + way) }
+      const line = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0
+      if ((!way && !line) || e.metaKey || e.ctrlKey || e.altKey) return
+      e.preventDefault()
+      if (way) turnTo.current(here.current + way); else stepPage(line)
     }
     addEventListener('keydown', turn)
     return () => removeEventListener('keydown', turn)
-  })
+  }, [])
   const page = (n: number) => (
     <Spread at={n} key={n}>
       {n === 0 ? <Contents go={go} /> : n < upgradesAt ? <Animal s={guide[n - 1]} /> : n === upgradesAt ? <Upgrades />
@@ -174,9 +184,9 @@ export function FieldGuide() {
     </Spread>
   )
   const on = from !== null && at > from
-  const mark = (n: number, name: string, here: boolean) => <button aria-pressed={here} onClick={() => go(n)}>{name}</button>
+  const mark = (n: number, name: string, here: boolean) => <button data-section aria-pressed={here} onClick={() => go(n)}>{name}</button>
   return (
-    <div className="sheet guide" data-menu onTouchStart={(e) => { swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } }} onTouchEnd={(e) => {
+    <div className="sheet guide" data-menu data-device={device} onTouchStart={(e) => { swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } }} onTouchEnd={(e) => {
       const s = swipe.current, t = e.changedTouches[0]
       swipe.current = null
       if (!s) return
@@ -184,8 +194,10 @@ export function FieldGuide() {
       if (Math.abs(x) > 60 && Math.abs(x) > Math.abs(t.clientY - s.y) * 2) go(at + (x < 0 ? 1 : -1))
     }}>
       <nav>
-        {mark(0, 'Contents', at === 0)}{mark(upgradesAt, 'Upgrades', at === upgradesAt)}{mark(photosAt, 'Photos', at >= photosAt)}
-        <button ref={back} className="back" onClick={() => set({ screen: 'fly' })}>Back to flying <kbd>{prompts[device].guide}</kbd></button>
+        {device === 'pad' && <kbd>L1</kbd>}
+        {mark(0, 'Contents', at === 0)}{mark(animal, 'Animals', at > 0 && at < upgradesAt)}{mark(upgradesAt, 'Upgrades', at === upgradesAt)}{mark(photosAt, 'Photos', at >= photosAt)}
+        {device === 'pad' && <kbd>R1</kbd>}
+        <button className="back" aria-label="Back to flying" onClick={() => set({ screen: 'fly' })}><span>Back to flying</span> <kbd>{prompts[device].guide}</kbd></button>
       </nav>
       <div className="book">
         <div className="pages" ref={book}>{page(at)}</div>
@@ -201,8 +213,8 @@ export function FieldGuide() {
         )}
       </div>
       <div className="turns">
-        <button data-turn="-1" disabled={at === 0} onClick={() => go(at - 1)}>{device !== 'touch' && <kbd>{device === 'pad' ? 'L1' : '←'}</kbd>} Previous page</button>
-        <button data-turn="1" disabled={at === last} onClick={() => go(at + 1)}>Next page {device !== 'touch' && <kbd>{device === 'pad' ? 'R1' : '→'}</kbd>}</button>
+        <button data-turn="-1" disabled={at === 0} onClick={() => go(at - 1)}>{device !== 'touch' && <kbd>←</kbd>} Previous page</button>
+        <button data-turn="1" disabled={at === last} onClick={() => go(at + 1)}>Next page {device !== 'touch' && <kbd>→</kbd>}</button>
       </div>
     </div>
   )

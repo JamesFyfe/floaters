@@ -1,8 +1,10 @@
 // Plays a few moves with a pretend PS5 controller and checks the game answers. Needs a page at URL.
 //   URL=http://localhost:5173/ node scripts/pad.mjs
+// GPU=1 uses real graphics. Without it a busy machine can draw too slowly to notice a press.
 import { chromium } from 'playwright-core'
 
-const browser = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const browser = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), 
+  args: process.env.GPU ? ['--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const page = await browser.newPage({ viewport: { width: 480, height: 270 } })
 let failed = 0
 page.on('pageerror', (e) => { failed++; console.log('pageerror', e.message) })
@@ -51,13 +53,17 @@ check('square opens the field guide', await read(() => window.game.getState().sc
 // The field guide, start to finish.
 const folio = () => read(() => Number(document.querySelector('.pages .folio').textContent))
 const focus = () => read(() => document.activeElement.textContent)
-const first = await folio()
-await press(5); check('R1 turns the page', await folio() === first + 2)
-await press(4); check('L1 turns it back', await folio() === first)
-await read(() => document.querySelector('.guide nav button').click()); await page.waitForTimeout(800)
+const tab = () => read(() => document.querySelector('[data-section][aria-pressed=true]').textContent)
+check('the contents open with the first animal selected', (await focus()).endsWith('3'))
+await press(13); check('down selects the next', (await focus()).endsWith('5'))
+await axis(1, 1); await page.waitForTimeout(120); await axis(1, 0); await page.waitForTimeout(300)
+check('so does the left stick', (await focus()).endsWith('7'))
+await press(12); await press(12); await press(12)
+check('up goes round to the last line', (await focus()).startsWith('Photos'))
 await press(13)
-check('down reaches the first line of the contents', (await focus()).endsWith('3'))
-await press(13); await press(0); await page.waitForTimeout(500)
+for (const name of ['Animals', 'Upgrades', 'Photos', 'Contents']) { await press(5); check(`R1 goes to ${name}`, await tab() === name) }
+await press(4); check('L1 goes back', await tab() === 'Photos')
+await press(5); await press(13); await press(0); await page.waitForTimeout(500)
 check('cross opens that animal', await folio() === 5)
 await press(0)
 check('cross again goes on, and does not close the book', await folio() === 7)
@@ -65,7 +71,9 @@ await press(15); check('right turns the page', await folio() === 9)
 await press(14); check('left turns it back', await folio() === 7)
 await axis(0, 1); await page.waitForTimeout(250); await axis(0, 0); await page.waitForTimeout(500)
 check('the left stick turns one page', await folio() === 9)
-await press(4); await press(4)
+await press(4); check('the contents remember your place', (await focus()).endsWith('9'))
+await press(13); await press(12); await press(12); await press(12); await press(0); await page.waitForTimeout(500)
+check('stick and cross reach any animal', await folio() === 5)
 await read(() => document.querySelector('.pages').scrollTo(0, 0))
 await axis(3, 1); await page.waitForTimeout(400); await axis(3, 0)
 check('the right stick scrolls a long page', await read(() => document.querySelector('.pages').scrollTop) > 40)
@@ -80,5 +88,12 @@ check('landed, the guide opens at the upgrades', await read(() => document.query
 await press(13); await press(0)
 check('down and cross fit an upgrade', await read(() => Object.keys(window.game.getState().fitted).length) === 1)
 await press(1); check('circle closes the book', await read(() => window.game.getState().screen) === 'fly')
+// Starting again.
+await press(9)
+await read(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'New journey').click()); await page.waitForTimeout(200)
+await press(13); await press(0)
+check('a new journey erases the guide and upgrades', await read(() => { const s = window.game.getState(), k = JSON.parse(Object.values(localStorage)[0]); return s.screen === 'fly' && s.goal === 0 && !s.found.length && !Object.keys(s.fitted).length && !k.found.length && !Object.keys(k.fitted).length }))
+await press(2); check('and the book opens at its first page', await folio() === 1)
+await press(1)
 await browser.close()
 process.exit(failed ? 1 : 0)

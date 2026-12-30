@@ -143,7 +143,7 @@ table { border-spacing: 0 8px; } td { padding-right: 18px; vertical-align: top; 
 @font-face { font-family: Literata; font-style: italic; src: url('@fontsource-variable/literata/files/literata-latin-wght-italic.woff2') format('woff2'); font-weight: 200 900; font-display: swap; }
 .guide { --page: #f3e8d2; --print: #38231a; --pencil: #75594a; --rule: #38231a33; --rust: #9a3d1c; --tall: min(100dvh - 124px, 58vw, 900px);
   display: grid; grid-template-rows: auto auto auto; justify-content: center; align-content: center; padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); overflow: hidden; }
-.guide nav { display: flex; gap: 6px; padding: 0 30px; }
+.guide nav { display: flex; align-items: center; gap: 6px; padding: 0 30px; }
 .guide nav button { border-radius: 7px 7px 0 0; background: #c9b592; color: var(--print); font-weight: 560; }
 .guide nav button:hover { background: #dccaa8; } .guide nav button[aria-pressed='true'] { background: var(--page); }
 .guide nav .back, .guide nav .back:hover { margin-left: auto; background: none; color: var(--ink); }
@@ -167,6 +167,7 @@ table { border-spacing: 0 8px; } td { padding-right: 18px; vertical-align: top; 
 .front { height: 100%; break-after: column; display: flex; flex-direction: column; justify-content: center; gap: 1em; text-align: center; } .front h1 { font-size: 3.6em; } .front p { text-wrap: balance; font-style: italic; color: var(--pencil); }
 .contents { list-style: none; margin: 0; padding: 0; height: 100%; display: grid; align-content: space-evenly; }
 .contents button { display: flex; align-items: baseline; gap: 0.6em; width: 100%; min-height: 2em; padding: 0 0.3em; background: none; text-align: left; } .contents button:hover { background: #38231a14; }
+.guide:not([data-device='touch']) .contents button:focus { background: #0b7f6b26; outline: 3px solid #0b7f6b; outline-offset: -3px; }
 .contents i { flex: 1; border-bottom: 2px dotted var(--rule); } .contents small { font-size: 0.86em; color: var(--pencil); } .contents b { min-width: 1.6em; text-align: right; font-weight: 560; } .contents .unmet span { color: var(--pencil); font-style: italic; }
 .shop button { display: grid; gap: 0.25em; width: 100%; min-height: 0; break-inside: avoid; margin-bottom: 0.9em; padding: 0.8em 1em; text-align: left; background: #38231a12; border: 1px solid var(--rule); } .shop button:hover:enabled { background: #38231a24; }
 .shop b { display: flex; justify-content: space-between; } .shop em { font-style: normal; color: var(--rust); } .shop small { color: var(--rust); font-size: 0.9em; font-style: italic; }
@@ -181,7 +182,7 @@ table { border-spacing: 0 8px; } td { padding-right: 18px; vertical-align: top; 
 /* On a small screen there is room for one page. It scrolls. */
 @media (max-width: 760px), (max-height: 600px) {
   .guide { display: flex; flex-direction: column; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
-  .guide nav { padding: 0 8px; gap: 4px; } .guide nav button { padding: 0 12px; font-size: 0.9rem; } .guide nav .back { padding: 0 4px; } .guide nav .back kbd { display: none; }
+  .guide nav { padding: 0 8px; gap: 4px; } .guide nav button { padding: 0 10px; font-size: 0.9rem; } .guide nav .back { padding: 0 6px; } .guide nav .back kbd { display: none; }
   .book { flex: 1; min-height: 0; width: 100%; height: auto; padding: 6px; } .pages { overflow: auto; touch-action: pan-y; background: var(--page); border-radius: 3px; } .turning { display: none; }
   .spread { height: auto; min-height: 100%; font-size: 1.0625rem; background: linear-gradient(90deg, #5a341840, #0000 26px); box-shadow: none; animation: page 0.25s both; }
   .flow { height: auto; columns: auto; padding: 22px 22px 46px 30px; font-size: 1em; } .front { height: auto; margin-bottom: 1.5em; } .contents { height: auto; } .contents button { min-height: 44px; align-items: center; } .contents i { align-self: center; }
@@ -189,3 +190,4 @@ table { border-spacing: 0 8px; } td { padding-right: 18px; vertical-align: top; 
 }
 @media (max-height: 600px) and (min-width: 600px) { .front .plate { width: 46%; margin: 0 auto; } .flow > .plate, .flow > .taped { float: right; width: 42%; margin: 4px 4px 12px 24px; } }
 @keyframes page { from { opacity: 0; } }
+@media (max-width: 520px) { .guide nav .back span { display: none; } .guide nav .back::after { content: 'Close'; } .guide nav button { font-size: 0.86rem; padding: 0 8px; } .guide nav > kbd { display: none; } }

@@ -149,6 +149,17 @@ export function readInput(dt: number) {
   rumble.low *= Math.exp(-dt * 2.2); rumble.high *= Math.exp(-dt * 6)
 }
 
+/** Up or down a page of the field guide: from line to line, or scrolling if there is nothing on it to press. */
+export function stepPage(way: number) {
+  const book = document.querySelector('[data-menu] .pages')
+  if (!book) return
+  const lines = [...book.querySelectorAll<HTMLElement>('button:not(:disabled)')], i = lines.indexOf(document.activeElement as HTMLElement)
+  if (!lines.length) book.scrollTop += way * book.clientHeight * 0.4
+  const next = lines[i < 0 ? (way > 0 ? 0 : lines.length - 1) : (i + way + lines.length) % lines.length]
+  next?.focus()
+  next?.scrollIntoView({ block: 'nearest' })
+}
+
 /** D-pad or left stick moves between buttons; cross presses; circle goes back. */
 function menuPad(hit: (b: number) => boolean, ly: number, lx: number, ry: number, dt: number) {
   repeat -= dt
@@ -159,15 +170,16 @@ function menuPad(hit: (b: number) => boolean, ly: number, lx: number, ry: number
   const items = [...document.querySelectorAll<HTMLElement>('[data-menu] button:not(:disabled, [inert] *), [data-menu] input')]
   let i = items.indexOf(document.activeElement as HTMLElement)
   const at = items[i], g = useGame.getState(), book = document.querySelector('[data-menu] .pages')
-  // In the field guide, left and right turn the page, unless you are choosing a tab. So do the shoulder buttons.
-  const leaf = hit(Pad.r1) ? 1 : hit(Pad.l1) ? -1 : book && !at?.closest('nav') ? dx : 0
-  if (dy || dx) repeat = leaf ? 0.6 : 0.22
-  // The right stick scrolls a long page. With nothing on it to press, so do up and down.
-  if (book && ry) book.scrollTop += ry * 900 * dt
-  const scrolled = book && dy && !book.querySelector('button') && book.scrollHeight > book.clientHeight + 1 ? book.scrollTop : -1
-  if (book && scrolled >= 0) book.scrollTop += dy * book.clientHeight * 0.4
-  if (leaf) document.querySelector<HTMLElement>(`[data-turn="${leaf}"]`)?.click()
-  else if (book && scrolled >= 0 && book.scrollTop !== scrolled) { /* Still more of the page to read. */ }
+  if (dy || dx) repeat = book && dx ? 0.6 : 0.22
+  if (book) {
+    // The field guide: shoulder buttons change section, left and right turn the page, and up and down stay on it.
+    const tabs = [...document.querySelectorAll<HTMLElement>('[data-menu] [data-section]')]
+    const way = hit(Pad.r1) ? 1 : hit(Pad.l1) ? -1 : 0
+    if (way) tabs[(tabs.findIndex((t) => t.ariaPressed === 'true') + way + tabs.length) % tabs.length]?.click()
+    else if (dx) document.querySelector<HTMLElement>(`[data-turn="${dx}"]`)?.click()
+    else if (dy) stepPage(dy)
+    book.scrollTop += ry * 900 * dt
+  }
   else if (dx && at instanceof HTMLInputElement && at.type === 'range') {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     set.call(at, String(Number(at.value) + dx * Number(at.step || 1) * 5))

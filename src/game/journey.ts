@@ -83,9 +83,10 @@ export const summary = {
   ember: 'none' as 'none' | 'growing' | 'joined' | 'gone', story: '',
 }
 
+/** Starts the whole game again: only settings are kept. */
 export function newJourney() {
   const journey = firstDay()
-  useGame.getState().set({ journey, goal: 0, fitted: {}, trust: {}, friends: 0, screen: 'fly', toasts: [], marker: null })
+  useGame.getState().set({ journey, goal: 0, found: [], photos: [], fitted: {}, trust: {}, friends: 0, screen: 'fly', toasts: [], marker: null })
   resetWorld()
   checkpoint()
   Object.assign(summary, { day: 1, giants: [], born: 0, lost: 0, young: journey.young, brought: 0, ember: 'none', story: '' })

@@ -16,7 +16,7 @@ export function Restart({ cancel, start }: { cancel: () => void; start: () => vo
   return (
     <div className="sheet pause" data-menu>
       <header><h1>Start a new journey?</h1></header>
-      <p>The herd starts again on day one. You lose your light and upgrades, but keep your field guide and settings.</p>
+      <p>The whole game starts again from the first flight. This erases your light, upgrades, photos and everything in the field guide. Only your settings are kept.</p>
       <div className="row restart">
         <button ref={first} className="main" onClick={cancel}>Cancel</button>
         <button onClick={start}>Start a new journey</button>

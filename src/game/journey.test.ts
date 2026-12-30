@@ -160,8 +160,8 @@ test('the den is marked by day four, then goes quiet if the light goes out', () 
   expect(state().journey.done).toBe(true)
 })
 
-test('sandbox nights are free and starting over keeps settings and the guide', () => {
-  state().set({ sandbox: true, fitted: { hull: 2 }, found: ['hunter.help'] })
+test('sandbox nights are free and starting over keeps only settings', () => {
+  state().set({ sandbox: true, fitted: { hull: 2 }, found: ['hunter.help'], photos: [{ id: 1, src: '', caption: 'Hunter' }], trust: { Oona: 1 }, friends: 1 })
   dawn(); dawn(); dawn()
   expect(state().journey.giants.Oona.light).toBe(J.start.Oona)
   expect(sim.giants.slice(0, 4).every(g => !g.absent)).toBe(true)
@@ -171,7 +171,8 @@ test('sandbox nights are free and starting over keeps settings and the guide', (
   sim.craft.hull = 0
   newJourney()
   expect(state().sandbox).toBe(true)
-  expect(state().found).toContain('hunter.help')
+  expect(state()).toMatchObject({ found: [], photos: [], trust: {}, friends: 0, goal: 0 })
+  expect(state().journey.day).toBe(1)
   expect(state().fitted).toEqual({})
   expect(sim.time).toBe(0)
   expect(sim.dock).toBeNull()

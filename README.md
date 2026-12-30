@@ -19,7 +19,7 @@ The PS5 controller is the main one. Connect it, open the page and press any butt
 | PS5 | Keyboard and mouse | Does |
 | --- | --- | --- |
 | Left stick | W A S D or arrows | Roll and pitch. Hold it over to barrel roll or loop (Invert pitch is in the menu) |
-| L1, R1 | Q, E | Yaw. In the field guide they turn the page, and so do left and right |
+| L1, R1 | Q, E | Yaw. In the field guide L1 and R1 change section, left and right turn the page, and up and down choose a line |
 | L2 | Space | Fold the wings: hold to dive |
 | R2 | Shift | Boost: hold. Heats the engine |
 | Right stick | Drag | Look around |
@@ -43,7 +43,7 @@ Land on a Giant's ring to give her your light. She holds 100. Anything left over
 
 After dusk, land and press Call to rest until dawn. Stay out all night and you wake in the air near the herd. From the third day, watch where the Hunters take their light. Fly slowly beside the one who is changing and press Call to give her yours.
 
-On day six, cross the wall of the Great Red Spot and call in the eye. You can keep flying after the song. New journey in the pause menu keeps your settings and field guide. Go to and Moments leave your carried light behind unless Sandbox is on. The long fall in Moments leaves no fallen lights. Sandbox protects the aircraft, your light and the herd.
+On day six, cross the wall of the Great Red Spot and call in the eye. You can keep flying after the song. New journey in the pause menu starts the whole game again: it erases the field guide, photos and upgrades, and keeps only your settings. Go to and Moments leave your carried light behind unless Sandbox is on. The long fall in Moments leaves no fallen lights. Sandbox protects the aircraft, your light and the herd.
 
 The journey saves automatically every few seconds and when you pause or leave the tab. Continue returns you to the same Giant or to level flight where you left off. If that place is no longer safe, you return near the herd with an empty lantern.
 
