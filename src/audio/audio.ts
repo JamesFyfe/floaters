@@ -24,7 +24,7 @@ class GameAudio {
   private wind!: { body: GainNode; low: BiquadFilterNode; rush: GainNode; top: BiquadFilterNode; pan: StereoPannerNode; storm: GainNode; giant: GainNode }
   private engine!: { gain: GainNode; hum: GainNode; filter: BiquadFilterNode; pitch: AudioParam[] }
   private live: (Live & { at: Vector3 })[] = []
-  private was = { fold: 0, folding: false, boosting: false, giantAt: -99, chatterAt: 6 }
+  private was = { fold: 0, slow: 0, folding: false, boosting: false, giantAt: -99, chatterAt: 6 }
   private light = { carried: 0, giving: false, hunted: false, gift: 0, last: -10, step: 0, tune: [] as number[] }
   private cloud = 0
   private cloudAt = 0
@@ -193,8 +193,8 @@ class GameAudio {
     const s = clamp((sim.speed - 95) / 330), dive = s ** 1.7
     const gust = 1 + 0.22 * Math.sin(t * 0.61) * Math.sin(t * 0.37 + 1) + 0.14 * Math.sin(t * 1.43 + 2) * Math.sin(t * 0.83)
     const hush = sim.dock ? 0.45 : 1, thin = clamp(1 - (craft.pos.y - 1500) / 11000, 0.5, 1.1)
-    to(wind.body.gain, (0.1 + 0.42 * dive) * gust * hush * thin, 0.25)
-    to(wind.low.frequency, 210 + 420 * dive + craft.fold * 90, 0.25)
+    to(wind.body.gain, (0.1 + 0.42 * dive + craft.slow * 0.05) * gust * hush * thin, 0.25)
+    to(wind.low.frequency, 210 + 420 * dive + craft.fold * 90 - craft.slow * 60, 0.25)
     to(wind.rush.gain, ((0.03 + 0.5 * dive) * gust + this.cloud * 0.05) * hush * thin, 0.25)
     to(wind.top.frequency, (750 + 3600 * dive + craft.fold * 500) * (1 - this.cloud * 0.35) * (0.9 + 0.1 * gust), 0.25)
     // Rolling leans the air to one side.
@@ -220,7 +220,9 @@ class GameAudio {
       if (opening && was.folding && craft.fold > 0.5) { was.folding = false; whoosh(c, this.life, this.noise, t, { long: 0.75, level: 0.26 + 0.16 * s, from: 260, to: 780, type: 'bandpass', q: 0.5, rise: 0.2, wet: 0.15 }) }
       if (craft.fold === 0) was.folding = false
     }
-    was.fold = craft.fold
+    // Spreading wide catches the air like a sail: lower and softer than folding.
+    if (flying && !sim.dock && craft.slow > 0 && was.slow === 0) whoosh(c, this.life, this.noise, t, { long: 0.9, level: 0.2 + 0.14 * s, from: 420, to: 190, type: 'bandpass', q: 0.5, rise: 0.25, wet: 0.15 })
+    was.fold = craft.fold; was.slow = craft.slow
 
     // Drifters that have joined you talk among themselves, not too often.
     if (!still) was.chatterAt -= dt

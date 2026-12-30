@@ -17,7 +17,7 @@ export function TouchControls() {
     if (nub.current) nub.current.style.transform = `translate(${touch.x * 44}px, ${touch.y * 44}px)`
   }
   const end = () => { touch.x = touch.y = 0; setAt(null) }
-  const hold = (k: 'fold' | 'boost') => ({
+  const hold = (k: 'fold' | 'slow' | 'boost') => ({
     onPointerDown: (e: PointerEvent) => { (e.target as Element).setPointerCapture(e.pointerId); touch[k] = true },
     onPointerUp: () => { touch[k] = false }, onPointerCancel: () => { touch[k] = false },
   })
@@ -35,7 +35,7 @@ export function TouchControls() {
       </div>
       <div className="big">
         {canLand && <button className="land" onClick={actions.land}>{docked ? 'Launch' : 'Land'}</button>}
-        {!docked && <><button {...hold('boost')}>Boost</button><button className="fold" {...hold('fold')}>Fold</button></>}
+        {!docked && <><button {...hold('boost')}>Boost</button><button {...hold('slow')}>Slow</button><button className="fold" {...hold('fold')}>Fold</button></>}
       </div>
     </div>
   )

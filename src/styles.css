@@ -106,6 +106,8 @@ table { border-spacing: 0 8px; } td { padding-right: 18px; vertical-align: top; 
   .toasts { top: 58px; }
   .touch .big { bottom: 86px; gap: 6px; }
   .touch .big button { width: 19vw; height: 19vw; }
+  /* No room for four in a row: Land goes above the stick. */
+  .touch .big .land { position: absolute; right: calc(100% + 6px); bottom: 132px; }
   .touch .small { bottom: calc(98px + 19vw); max-width: 54vw; gap: 4px; }
   .touch .small button { padding: 0 9px; font-size: .86rem; }
   .touch .ring { bottom: 86px; left: 23vw; }

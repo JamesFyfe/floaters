@@ -74,7 +74,7 @@ export function Pause() {
               {([
                 [s.device === 'pad' ? 'Left stick' : s.device === 'keys' ? 'W A S D or arrows' : 'Left thumb', 'Roll and pitch. Hold it over to roll or loop'],
                 ...(p.yaw ? [[p.yaw, 'Yaw left and right']] : []),
-                [p.fold, 'Fold wings: hold to dive'], [p.boost, 'Boost: hold'], [s.device === 'pad' ? 'Right stick' : s.device === 'keys' ? 'Drag the mouse' : p.camera, 'Look around'],
+                [p.fold, 'Fold wings: hold to dive'], [p.slow, 'Spread wings: hold to fly slowly'], [p.boost, 'Boost: hold'], [s.device === 'pad' ? 'Right stick' : s.device === 'keys' ? 'Drag the mouse' : p.camera, 'Look around'],
                 [p.photo, 'Take a photo'], [p.call, 'Call, give light or rest'], [p.land, 'Land and launch'], [p.camera, 'Switch camera'], [p.guide, 'Field guide'],
                 [s.device === 'pad' ? 'L3' : s.device === 'keys' ? 'H' : 'Settings', 'Free or steady flight'],
               ] as [string, string][]).map(([k, t], i) => <tr key={i}><td><kbd>{k}</kbd></td><td>{t}</td></tr>)}

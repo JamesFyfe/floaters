@@ -23,6 +23,11 @@ export const flightTuning = {
   cruiseThrust: 7,
   boostThrust: 24,
   foldRate: 3.2,
+  /** Wings spread wide: much more lift and drag, so it settles at a slow speed without falling. */
+  liftSlow: 0.02,
+  dragSlow: 9e-4,
+  slowSpeed: 80,
+  slowRate: 2.4,
   maxBank: 1.15,
   bankRate: 3.4,
   pitchRate: 0.85,

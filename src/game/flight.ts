@@ -9,17 +9,21 @@ export type Controls = {
   roll: number
   yaw: number
   fold: boolean
+  /** Spread the wings wide to fly slowly. Folding wins if both are held. */
+  slow: boolean
   boost: boolean
   engine: boolean
   assist: boolean
 }
-export const idleControls = (): Controls => ({ pitch: 0, roll: 0, yaw: 0, fold: false, boost: false, engine: true, assist: true })
+export const idleControls = (): Controls => ({ pitch: 0, roll: 0, yaw: 0, fold: false, slow: false, boost: false, engine: true, assist: true })
 
 export type Craft = {
   pos: Vector3
   vel: Vector3
   quat: Quaternion
   fold: number
+  /** 0 to 1: how far the wings are spread for slow flight. */
+  slow: number
   heat: number
   hull: number
   overheated: boolean
@@ -33,7 +37,7 @@ export type Craft = {
 export function makeCraft(): Craft {
   return {
     pos: new Vector3(), vel: new Vector3(0, 0, -T.cruiseSpeed), quat: new Quaternion(),
-    fold: 0, heat: 0, hull: 1, overheated: false, thrust: 0, boosting: false, load: 0, rates: new Vector3(),
+    fold: 0, slow: 0, heat: 0, hull: 1, overheated: false, thrust: 0, boosting: false, load: 0, rates: new Vector3(),
   }
 }
 
@@ -60,6 +64,7 @@ const stock = modsFor({})
 /** One fixed step. `wind` is the moving air, m/s. */
 export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, sandbox = false, mods: Mods = stock) {
   c.fold = clamp(c.fold + (u.fold ? 1 : -1) * T.foldRate * dt, 0, 1)
+  c.slow = clamp(c.slow + (u.slow && !u.fold ? 1 : -1) * T.slowRate * dt, 0, 1)
   const rho = airDensity(c.pos.y)
 
   air.copy(c.vel).sub(wind)
@@ -68,7 +73,9 @@ export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, san
 
   // Turning. Assisted flight banks and pulls round by itself; manual gives the raw rates.
   const { bank, pitch } = attitude(c.quat)
-  const bite = clamp(v / 110, 0.25, 1) * mix(1, 0.7, c.fold)
+  // Spread wide, the wings still answer well at half the speed, and turn in half the room.
+  const slowest = mix(90, 60, c.slow)
+  const bite = clamp(v / mix(110, 65, c.slow), 0.25, 1) * mix(1, 0.7, c.fold)
   if (u.assist) {
     const level = Math.cos(pitch)
     const target = u.roll * T.maxBank
@@ -77,7 +84,7 @@ export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, san
     if (q > 0) q *= clamp((T.maxPitch - pitch) * 3, 0, 1)
     else q *= clamp((T.maxPitch + pitch) * 3, 0, 1)
     // The nose follows the pilot's idea of up, not the banked wing's.
-    const turn = (T.gravity * Math.tan(clamp(bank, -1.25, 1.25)) * T.turnBoost) / Math.max(v, 90) + u.yaw * T.yawRate
+    const turn = (T.gravity * Math.tan(clamp(bank, -1.25, 1.25)) * T.turnBoost) / Math.max(v, slowest) + u.yaw * T.yawRate
     inv.copy(c.quat).invert()
     want.set(0, -turn * clamp(level * 1.4, 0, 1), 0).applyQuaternion(inv)
     spin.x = q * Math.cos(bank) + want.x
@@ -87,7 +94,7 @@ export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, san
     // Free: nothing stops a loop or a roll. A bank still turns the aircraft, and with
     // the stick let go it drifts back to level. Any real touch of the stick stops that drift.
     const flat = Math.cos(pitch), idle = Math.max(0, 1 - Math.hypot(u.pitch, u.roll) * 12)
-    const turn = T.gravity * Math.sin(bank) * Math.max(0, Math.cos(bank)) * 2 * T.turnBoost / Math.max(v, 90)
+    const turn = T.gravity * Math.sin(bank) * Math.max(0, Math.cos(bank)) * 2 * T.turnBoost / Math.max(v, slowest)
     inv.copy(c.quat).invert()
     want.set(0, -turn * flat * flat, 0).applyQuaternion(inv)
     spin.set(u.pitch * T.freePitch + want.x, -u.yaw * T.yawRate + want.y, -u.roll * T.freeRoll + want.z + clamp(bank, -1, 1) * T.freeLevel * idle * flat)
@@ -108,25 +115,25 @@ export function stepFlight(c: Craft, u: Controls, wind: Vector3, dt: number, san
   acc.addScaledVector(dir, -acc.dot(dir))
   const need = acc.length()
   const pull = u.assist ? 1 : mix(1, T.freeLift, Math.abs(u.pitch))
-  const most = pull * rho * v * v * mix(T.liftSpread * mods.lift, T.liftFolded, c.fold)
+  const most = pull * rho * v * v * mix(mix(T.liftSpread, T.liftSlow, c.slow) * mods.lift, T.liftFolded, c.fold)
   c.load = need / Math.max(1, most)
   if (need > most) acc.multiplyScalar(most / need)
   const lift = Math.min(need, most)
 
   const wall = mix(T.wallSpread, T.wallFolded, c.fold)
   const over = Math.max(0, v - wall)
-  const drag = rho * v * v * mix(T.dragSpread, T.dragFolded, c.fold)
+  const drag = rho * v * v * mix(mix(T.dragSpread, T.dragSlow, c.slow), T.dragFolded, c.fold)
     + (lift * lift * T.dragInduced) / Math.max(24, rho * v * v * 0.0011 * 20)
     + over * over * mix(T.wallDragSpread, T.wallDragFolded, c.fold)
   acc.addScaledVector(dir, -drag)
   acc.y -= T.gravity
 
-  // Engine: holds cruising speed on its own, eased off with the wings folded.
+  // Engine: holds cruising or slow speed on its own, eased off with the wings folded.
   if (c.overheated && c.heat < H.restart) c.overheated = false
   c.boosting = u.boost && !c.overheated
   let thrust = 0
   if (c.boosting) thrust = T.boostThrust * mods.boost
-  else if (u.engine && !c.overheated && c.fold < 0.5) thrust = clamp((T.cruiseSpeed - v) * 0.5 + 2, 0, T.cruiseThrust)
+  else if (u.engine && !c.overheated && c.fold < 0.5) thrust = clamp((mix(T.cruiseSpeed, T.slowSpeed, c.slow) - v) * 0.5 + 2, 0, T.cruiseThrust)
   c.thrust = thrust / T.boostThrust
   acc.addScaledVector(f, thrust)
 

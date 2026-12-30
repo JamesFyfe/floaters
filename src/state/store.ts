@@ -8,7 +8,7 @@ export type Screen = 'title' | 'fly' | 'pause' | 'guide' | 'dawn' | 'end'
 export type Hud = {
   light: number; capacity: number; day: number; canRest: boolean; canGift: boolean; hunted: boolean
   speed: number; height: number; layer: string; heat: number; hull: number; overheated: boolean
-  stall: boolean; mood: number | null; moodWord: string; who: string; canLand: boolean; crushing: boolean; docked: boolean; rising: number
+  mood: number | null; moodWord: string; who: string; canLand: boolean; crushing: boolean; docked: boolean; rising: number
 }
 /** `page` marks a new page in the field guide, which holds the rest of the words. */
 export type Toast = { id: number; title: string; page?: boolean }
@@ -142,7 +142,7 @@ export const useGame = create<Game>((set) => ({
   goal: saved.goal, journey: saved.journey,
   trust: saved.trust ?? {},
   friends: saved.friends ?? 0,
-  hud: { light: saved.journey.carried, capacity: lightTuning.capacities[saved.fitted?.lantern ?? 0], day: saved.journey.day, canRest: false, canGift: false, hunted: false, speed: 150, height: 700, layer: 'Cloud tops', heat: 0, hull: 1, overheated: false, stall: false, mood: null, moodWord: '', who: '', canLand: false, crushing: false, docked: false, rising: 0 },
+  hud: { light: saved.journey.carried, capacity: lightTuning.capacities[saved.fitted?.lantern ?? 0], day: saved.journey.day, canRest: false, canGift: false, hunted: false, speed: 150, height: 700, layer: 'Cloud tops', heat: 0, hull: 1, overheated: false, mood: null, moodWord: '', who: '', canLand: false, crushing: false, docked: false, rising: 0 },
   toasts: [],
   photos: [],
   marker: null,

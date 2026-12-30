@@ -46,14 +46,14 @@ export function Director() {
       } else followFree(chase, craft.quat, dt, chaseRoll)
       const yaw = sim.look.yaw + (title ? 0.75 + Math.sin(sim.time * 0.07) * 0.5 : 0)
       view.copy(chase).multiply(heading.setFromEuler(e.set(sim.look.pitch - (title ? 0.02 : 0), yaw, 0, 'YXZ')))
-      const far = (title ? 24 : sim.dock ? 34 : 21) + Math.min(8, sim.speed * 0.014) + (craft.boosting ? 3 : 0)
+      const far = (title ? 24 : sim.dock ? 34 : 21) + Math.min(8, sim.speed * 0.014) + (craft.boosting ? 3 : 0) - craft.slow * 2
       reach += (far - reach) * (1 - Math.exp(-dt * 3))
       back.set(0, 0.17, 1).multiplyScalar(reach).applyQuaternion(view)
       cam.position.copy(craft.pos).add(back)
       cam.quaternion.copy(view)
     }
     const portrait = cam.aspect < 1 ? 14 : 0
-    const fov = 58 + portrait + Math.min(20, Math.max(0, sim.speed - 140) * 0.075) + (craft.boosting ? 4 : 0)
+    const fov = 58 + portrait + Math.min(20, Math.max(0, sim.speed - 140) * 0.075) + (craft.boosting ? 4 : 0) - craft.slow * 4
     cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 3))
     const rattle = sim.shake * 0.02 + (craft.load > 1.02 && !sim.dock ? 0.0035 : 0) + Math.max(0, sim.speed - 300) * 0.00002
     if (rattle > 0) {

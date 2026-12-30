@@ -321,7 +321,7 @@ export function photographed(cam: PerspectiveCamera) {
 function recover() {
   const { craft } = sim
   const g = leadGiant()
-  craft.hull = 1; craft.heat = 0; craft.overheated = false; craft.fold = 0
+  craft.hull = 1; craft.heat = 0; craft.overheated = false; craft.fold = craft.slow = 0
   craft.pos.copy(g.awake ? fromGiant(g, 700, 700, 900) : start)
   craft.quat.identity()
   craft.vel.set(0, 0, -170)
@@ -386,7 +386,7 @@ export function stepSim(frame: number) {
     craft.pos.y += Math.sin(k.t * Math.PI) * 14
     craft.quat.slerpQuaternions(k.fromQuat, k.giant.quat, s)
     craft.vel.copy(k.giant.vel)
-    craft.fold += (0 - craft.fold) * dt * 3
+    craft.fold += (0 - craft.fold) * dt * 3; craft.slow += (0 - craft.slow) * dt * 3
     craft.heat = Math.max(0, craft.heat - dt * 0.2)
     craft.hull = Math.min(1, craft.hull + dt * 0.15)
     craft.thrust = 0; craft.boosting = false; craft.overheated = false
@@ -461,7 +461,7 @@ export function stepSim(frame: number) {
       hud: {
         light: sim.light.carried, capacity: capacity(), day: useGame.getState().journey.day, canRest: canRest(), canGift: canGift(), hunted: sim.hunt.mode === 'chase' || sim.hunt.mode === 'trail',
         speed: Math.round(sim.speed), height: Math.round(craft.pos.y / 10) * 10, layer: layerAt(craft.pos.y).name, heat: craft.heat, hull: craft.hull,
-        overheated: craft.overheated, stall: craft.load > 1.05 && sim.speed < 105 && !sim.dock, ...moods(), canLand: canLand(), crushing: craft.pos.y < sim.mods.crush && !g.sandbox, docked: !!sim.dock && sim.dock.t === 1, rising: sim.rising,
+        overheated: craft.overheated, ...moods(), canLand: canLand(), crushing: craft.pos.y < sim.mods.crush && !g.sandbox, docked: !!sim.dock && sim.dock.t === 1, rising: sim.rising,
       },
     })
   }

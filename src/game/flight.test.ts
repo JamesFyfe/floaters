@@ -93,3 +93,44 @@ test('yaw turns the nose left and right in both kinds of flight', () => {
     expect(attitude(fly(2, { yaw: -1, assist }).quat).heading).toBeLessThan(-0.7)
   }
 })
+
+test('wings spread wide, it slows from cruising and holds level without stalling, low or high', () => {
+  for (const y of [-6000, 0, 6500]) {
+    const c = makeCraft()
+    c.pos.y = y
+    fly(8, { slow: true }, c)
+    expect(c.vel.length()).toBeLessThan(100)
+    let slowest = 1e9, worst = 0
+    fly(60, { slow: true }, c, () => { slowest = Math.min(slowest, c.vel.length()); worst = Math.max(worst, c.load) })
+    expect(slowest).toBeGreaterThan(55)
+    expect(c.vel.length()).toBeLessThan(90)
+    expect(worst).toBeLessThan(1)
+    expect(Math.abs(c.pos.y - y)).toBeLessThan(120)
+    fly(10, {}, c)
+    expect(c.vel.length()).toBeGreaterThan(120)
+  }
+})
+test('slow flight turns in far less room, and climbs', () => {
+  const room = (slow: boolean) => {
+    const c = fly(8, { slow })
+    let wide = 0
+    const from = c.pos.clone()
+    fly(14, { slow, roll: 1 }, c, () => (wide = Math.max(wide, Math.hypot(c.pos.x - from.x, c.pos.z - from.z))))
+    if (slow) expect(c.load).toBeLessThan(1)
+    return wide
+  }
+  expect(room(true)).toBeLessThan(room(false) * 0.6)
+  const c = fly(8, { slow: true })
+  const from = c.pos.y
+  fly(0.5, { slow: true, pitch: 1 }, c)
+  fly(15, { slow: true }, c)
+  expect(c.pos.y - from).toBeGreaterThan(60)
+})
+test('spread wide in a dive it stays slow, and folding wins when both are held', () => {
+  const c = makeCraft()
+  c.pos.y = 5000
+  fly(1.3, { pitch: -1, slow: true }, c)
+  expect(fly(12, { slow: true }, c).vel.length()).toBeLessThan(190)
+  fly(1, { slow: true, fold: true }, c)
+  expect([c.slow, c.fold]).toEqual([0, 1])
+})

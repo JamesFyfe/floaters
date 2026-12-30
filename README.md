@@ -20,12 +20,13 @@ The PS5 controller is the main one. Connect it, open the page and press any butt
 | --- | --- | --- |
 | Left stick | W A S D or arrows | Roll and pitch. Hold it over to barrel roll or loop (Invert pitch is in the menu) |
 | L1, R1 | Q, E | Yaw. In the field guide L1 and R1 change section, left and right turn the page, and up and down choose a line |
-| L2 | Space | Fold the wings: hold to dive |
-| R2 | Shift | Boost: hold. Heats the engine |
+| R2 | Space | Fold the wings: hold to dive |
+| L2 | X | Spread the wings: hold to fly slowly and turn tightly |
+| ○ | Shift | Boost: hold. Heats the engine |
 | Right stick | Drag | Look around |
 | ✕ | P | Photo |
 | △ | F | Call, give light in the den, or rest after dusk |
-| ○ | R | Land, launch |
+| D-pad down | R | Land, launch |
 | R3 | C | Switch camera |
 | □ | G | Field guide |
 | L3 | H | Free or steady flight. Steady levels itself and can't roll over |

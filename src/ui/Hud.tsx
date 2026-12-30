@@ -41,7 +41,6 @@ export function Hud() {
         {hud.canGift ? <p><kbd>{p.call}</kbd> Give light</p>
           : hud.canRest ? <p><kbd>{p.call}</kbd> Rest {!touch && <><kbd>{p.land}</kbd> Launch</>}</p>
           : hud.overheated ? <p className="warn">Engine too hot</p>
-          : hud.stall ? <p className="warn">Too slow, dive</p>
           : hud.crushing ? <p className="warn">Too deep, climb</p>
           : hud.hunted ? <p className="warn">{escaped ? 'Hunters' : 'Hunters. Hide in cloud or face them'}</p>
           : hud.canLand && !touch ? <p><kbd>{p.land}</kbd> Land</p>

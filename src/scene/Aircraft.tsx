@@ -31,6 +31,9 @@ function flat(points: [number, number][]) {
   return new ShapeGeometry(new Shape(points.map(([x, y]) => new Vector2(x, y))))
 }
 
+/** How far the wings swing forward and lengthen when spread for slow flight. */
+const reachForward = 0.2, reachOut = 0.14
+
 /** Paint, panel lines and a reflection of the sky, drawn from where each point sits on the part. */
 function painted(paint: string) {
   const m = new MeshStandardMaterial({ color: '#efeae0', roughness: 0.38, metalness: 0.12, side: DoubleSide })
@@ -87,7 +90,7 @@ function makeTrail() {
 const tip = new Vector3(), side = new Vector3(), lastSide = new Vector3(), q = new Quaternion(), c = new Color()
 
 export function Aircraft() {
-  const root = useRef<Group>(null), left = useRef<Group>(null), right = useRef<Group>(null), flame = useRef<Mesh>(null)
+  const root = useRef<Group>(null), left = useRef<Group>(null), right = useRef<Group>(null), flaps = useRef<Group[]>([]), brakes = useRef<Group[]>([]), flame = useRef<Mesh>(null)
   const sun = useRef<DirectionalLight>(null), sky = useRef<HemisphereLight>(null)
   const parts = useMemo(() => {
     const body = new LatheGeometry([[0, -4.6], [0.16, -4.35], [0.42, -3.5], [0.62, -2.2], [0.72, -0.6], [0.7, 1], [0.58, 2.4], [0.44, 3.4], [0.4, 3.7], [0.3, 3.7]].map(([x, y]) => new Vector2(x, y)), 26)
@@ -102,7 +105,12 @@ export function Aircraft() {
     nozzle.rotateX(Math.PI / 2)
     const jet = new LatheGeometry([[0, 0], [0.26, 0.02], [0.24, 0.6], [0.14, 2], [0, 4]].map(([x, y]) => new Vector2(x, y)), 14)
     jet.rotateX(Math.PI / 2)
-    return { body, glass, fin, tail, pod, nozzle, jet, wingR: wing(1), wingL: wing(-1) }
+    // Flaps slide out from under the wings, and two plates stand up on the back.
+    const flap = flat([[0.35, 0], [4.3, 0], [4.15, 0.62], [0.35, 0.95]])
+    flap.rotateX(Math.PI / 2)
+    const brake = flat([[-0.3, 0], [0.3, 0], [0.24, 1.15], [-0.24, 1.15]])
+    brake.rotateX(Math.PI / 2)
+    return { flap, brake, body, glass, fin, tail, pod, nozzle, jet, wingR: wing(1), wingL: wing(-1) }
   }, [])
   const mats = useMemo(() => ({
     white: new MeshStandardMaterial({ color: '#efeae0', roughness: 0.42, metalness: 0.1, side: DoubleSide }),
@@ -134,7 +142,12 @@ export function Aircraft() {
     const f = craft.fold, s = f * f * (3 - 2 * f)
     const flex = Math.min(0.16, craft.load * 0.07) * (1 - s)
     const roll = craft.rates.z * 0.05
-    right.current.rotation.set(0, -s * 1.12, flex - roll); left.current.rotation.set(0, s * 1.12, -flex - roll)
+    // Slow: wings forward, long and lifted, everything open to the air.
+    const w = craft.slow * craft.slow * (3 - 2 * craft.slow) * (1 - s), sweep = s * 1.12 - w * reachForward, lift = flex + w * 0.13
+    right.current.rotation.set(0, -sweep, lift - roll); left.current.rotation.set(0, sweep, -lift - roll)
+    right.current.scale.x = left.current.scale.x = 1 + w * reachOut
+    for (const o of flaps.current) { o.visible = w > 0.01; o.position.z = 0.55 + w * 0.72; o.rotation.x = w * 0.62 }
+    for (const o of brakes.current) { o.visible = w > 0.01; o.rotation.x = -w * 0.95 }
     if (flame.current) {
       const t = craft.thrust
       flame.current.scale.set(0.6 + t * 0.7, 0.6 + t * 0.7, 0.15 + t * 1.6 + Math.random() * 0.12)
@@ -161,8 +174,8 @@ export function Aircraft() {
     // Vapour from the wing tips when the wings work hard, streaks when folded and fast.
     history.forEach((list, i) => {
       const sgn = i ? -1 : 1
-      const a = -sgn * s * 1.12
-      tip.set(wingLong, 0.7, 1.5)
+      const a = -sgn * sweep
+      tip.set(wingLong * (1 + w * reachOut), 0.7 + w * 0.9, 1.5)
       const x = tip.x * Math.cos(a * sgn) + tip.z * Math.sin(a * sgn), z = -tip.x * Math.sin(a * sgn) + tip.z * Math.cos(a * sgn)
       tip.set(sgn * (0.5 + x), tip.y, z).applyQuaternion(craft.quat).add(craft.pos)
       const strength = sim.dock ? 0 : Math.min(1, Math.max(0, craft.load - 0.42) * 1.3 + Math.max(0, sim.speed - 230) / 190 + (craft.boosting ? 0.35 : 0) + Math.max(0, craft.rates.length() - 1) * 0.4)
@@ -209,6 +222,7 @@ export function Aircraft() {
         {[1, -1].map((s) => (
           <group key={s}>
             <group position={[s * 0.36, 0.3, 1.8]} rotation={[0, 0, -s * 0.42]}><mesh geometry={parts.fin} material={mats.red} rotation={[0, -Math.PI / 2, 0]} /></group>
+            <group ref={(o) => { if (o) brakes.current[s > 0 ? 0 : 1] = o }} position={[s * 0.36, 0.56, 0.5]} rotation={[0, 0, -s * 0.5]}><mesh geometry={parts.brake} material={mats.red} /></group>
             <mesh geometry={parts.pod} material={mats.dark} position={[s * 1.75, -0.16, 0.35]} />
             <mesh position={[s * 1.75, -0.16, 1.88]}><circleGeometry args={[0.13, 14]} /><primitive object={mats.core} attach="material" /></mesh>
           </group>
@@ -217,10 +231,12 @@ export function Aircraft() {
         <mesh geometry={parts.tail} material={mats.white} position={[-0.35, 0.1, 2.3]} rotation={[Math.PI / 2, 0, 0]} scale={[-1, 1, 1]} />
         <group ref={right} position={[0.5, 0.08, -0.3]}>
           <mesh geometry={parts.wingR} material={mats.wing} />
+          <group ref={(o) => { if (o) flaps.current[0] = o }} position={[0, -0.06, 0.55]} scale={[1, 1, 1]}><mesh geometry={parts.flap} material={mats.red} /></group>
           <mesh material={mats.starboard} position={[7.5, 0.72, 1.4]}><sphereGeometry args={[0.09, 8, 8]} /></mesh>
         </group>
         <group ref={left} position={[-0.5, 0.08, -0.3]}>
           <mesh geometry={parts.wingL} material={mats.wing} />
+          <group ref={(o) => { if (o) flaps.current[1] = o }} position={[0, -0.06, 0.55]} scale={[-1, 1, 1]}><mesh geometry={parts.flap} material={mats.red} /></group>
           <mesh material={mats.port} position={[-7.5, 0.72, 1.4]}><sphereGeometry args={[0.09, 8, 8]} /></mesh>
         </group>
       </group>

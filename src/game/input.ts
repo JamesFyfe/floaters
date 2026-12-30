@@ -9,15 +9,15 @@ import { call, landOrLaunch, sim } from './sim.ts'
 const Pad = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 } as const
 
 export const prompts: Record<Device, Record<string, string>> = {
-  pad: { fold: 'L2', boost: 'R2', photo: '✕', call: '△', land: '○', camera: 'R3', yaw: 'L1 and R1', guide: '□', pause: 'Options', accept: '✕' },
-  keys: { fold: 'Space', boost: 'Shift', photo: 'P', call: 'F', land: 'R', camera: 'C', yaw: 'Q and E', guide: 'G', pause: 'Esc', accept: 'Enter' },
-  touch: { fold: 'Fold', boost: 'Boost', photo: 'Photo', call: 'Call', land: 'Land', camera: 'View', guide: 'Guide', pause: 'Menu', accept: 'Tap' },
+  pad: { fold: 'R2', slow: 'L2', boost: '○', photo: '✕', call: '△', land: 'D-pad ↓', camera: 'R3', yaw: 'L1 and R1', guide: '□', pause: 'Options', accept: '✕' },
+  keys: { fold: 'Space', slow: 'X', boost: 'Shift', photo: 'P', call: 'F', land: 'R', camera: 'C', yaw: 'Q and E', guide: 'G', pause: 'Esc', accept: 'Enter' },
+  touch: { fold: 'Fold', slow: 'Slow', boost: 'Boost', photo: 'Photo', call: 'Call', land: 'Land', camera: 'View', guide: 'Guide', pause: 'Menu', accept: 'Tap' },
 }
 export const fillPrompts = (text: string, device: Device) => text.replace(/\{(\w+)\}/g, (_, k: string) => prompts[device][k] ?? k)
 
 const keys = new Set<string>()
 /** Set by the on-screen stick and buttons. */
-export const touch = { x: 0, y: 0, fold: false, boost: false }
+export const touch = { x: 0, y: 0, fold: false, slow: false, boost: false }
 const mouse = { dragging: false, idle: 9 }
 let photoAsked = false
 export const takePhotoRequest = () => { const v = photoAsked; photoAsked = false; return v }
@@ -85,7 +85,7 @@ export const stick = (v: number) => curve(v, 0.45, 3)
 export const flightStick = (v: number) => curve(v, stickTuning.gentle, stickTuning.power)
 
 let was: boolean[] = []
-let smoothX = 0, smoothY = 0, smoothYaw = 0, buzzed = 0, repeat = 0
+let smoothX = 0, smoothY = 0, smoothYaw = 0, boosting = false, buzzed = 0, repeat = 0
 const pads = () => {
   try { return navigator.getGamepads?.() ?? [] } catch { return [] }
 }
@@ -103,12 +103,14 @@ export function readInput(dt: number) {
   else if (pad) {
     if (hit(Pad.cross)) actions.photo()
     if (hit(Pad.triangle)) actions.call()
-    if (hit(Pad.circle)) actions.land()
+    if (hit(Pad.down)) actions.land()
     if (hit(Pad.square) || hit(Pad.create)) actions.guide()
     if (hit(Pad.options)) actions.pause()
     if (hit(Pad.l3)) toggleAssist()
     if (hit(Pad.r3)) actions.camera()
   }
+  // Circle also closes menus, so only a press that began in flight boosts.
+  boosting = !!now[Pad.circle] && (boosting || (g.screen === 'fly' && !was[Pad.circle]))
   was = now
 
   const k = (...c: string[]) => (c.some((x) => keys.has(x)) ? 1 : 0)
@@ -124,8 +126,9 @@ export function readInput(dt: number) {
   const yaw = clamp(k('KeyE') - k('KeyQ') + (now[Pad.r1] ? 1 : 0) - (now[Pad.l1] ? 1 : 0))
   smoothYaw += (yaw - smoothYaw) * (1 - Math.exp(-dt * 6))
   u.yaw = smoothYaw
-  u.fold = keys.has('Space') || touch.fold || (pad?.buttons[Pad.l2]?.value ?? 0) > 0.25
-  u.boost = keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.boost || (pad?.buttons[Pad.r2]?.value ?? 0) > 0.25
+  u.fold = keys.has('Space') || touch.fold || (pad?.buttons[Pad.r2]?.value ?? 0) > 0.25
+  u.slow = keys.has('KeyX') || touch.slow || (pad?.buttons[Pad.l2]?.value ?? 0) > 0.25
+  u.boost = keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.boost || boosting
 
   // The right stick looks where you point it, and lets go when you do.
   mouse.idle += dt
