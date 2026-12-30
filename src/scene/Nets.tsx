@@ -11,17 +11,33 @@ import { climberFragment, climberVertex, netFragment, netVertex, pathPoints } fr
 
 const climbers = 54
 
-/** A round body, a small head and eight long legs. About one unit across. `aKind` x: 0 body, 1 leg. y: along the leg. z: which leg. */
+/**
+ * A lantern of an abdomen, a small chest with eyes, and eight jointed legs. About one and a half units across, head toward +y.
+ * `aKind` x: 0 body, 1 leg, 2 eye. y: along the leg. z: which leg. w: which side.
+ */
 function climberGeometry() {
-  const { grid, build } = meshBuilder(), body = (r: number, y: number, z: number, long: number) =>
-    grid(10, 12, true, (u, v, o) => { const t = Math.max(0.001, u * Math.PI), a = v * Math.PI * 2; o.set(Math.sin(t) * Math.cos(a) * r, Math.cos(t) * r * long + y, Math.sin(t) * Math.sin(a) * r * 0.8 + z) }, () => [0, 0, 0, 0], true)
-  body(0.2, -0.12, 0.1, 1.35); body(0.11, 0.2, 0.1, 1)
+  const { grid, build } = meshBuilder(), body = (r: number, y: number, z: number, long: number, kind = 0, x = 0, nu = 12, nv = 14) =>
+    grid(nu, nv, true, (u, v, o) => {
+      const t = 0.01 + u * (Math.PI - 0.02), a = v * Math.PI * 2
+      // Fullest behind the middle, with a shallow waist of ridges.
+      const w = Math.sin(t) ** 0.85 * (1 + (kind ? 0 : 0.18 * Math.cos(t) * -1 + 0.03 * Math.cos(t * 14)))
+      o.set(x + w * Math.cos(a) * r, Math.cos(t) * r * long + y, w * Math.sin(a) * r * 0.85 + z)
+    }, () => [kind, 0, 0, 0], true)
+  body(0.20, -0.27, 0.17, 1.45); body(0.105, 0.10, 0.13, 1.25)
+  for (const [x, y, z, r] of [[0.034, 0.215, 0.165, 0.024], [0.066, 0.185, 0.175, 0.016], [0.022, 0.190, 0.205, 0.013]]) for (const side of [1, -1]) body(r, y, z, 1, 2, side * x, 6, 8)
+  const hip = new Vector3(), knee = new Vector3(), foot = new Vector3(), at = new Vector3()
   for (let i = 0; i < 8; i++) {
-    const side = i % 2 ? 1 : -1, a = 0.95 - (i >> 1) * 0.62
-    grid(10, 5, true, (s, v, o) => {
-      const t = v * Math.PI * 2, w = 0.026 * (1 - s * 0.7), out = s * 0.62
-      o.set(side * (0.1 + Math.cos(a) * out) + Math.cos(t) * w * 0.5, 0.08 + Math.sin(a) * out + Math.cos(t) * w, 0.1 + Math.sin(s * Math.PI) * 0.24 - s * 0.12 + Math.sin(t) * w)
-    }, (s) => [1, s, i, 0], true)
+    const side = i % 2 ? 1 : -1, pair = i >> 1, a = [1.12, 0.38, -0.30, -1.0][pair], long = [0.78, 0.60, 0.60, 0.80][pair]
+    hip.set(side * 0.08, 0.17 - pair * 0.055, 0.13)
+    foot.set(hip.x + side * Math.cos(a) * long, hip.y + Math.sin(a) * long, 0)
+    knee.lerpVectors(hip, foot, 0.46).setZ(0.36)
+    grid(16, 5, true, (s, v, o) => {
+      // Up to the knee, then down and out to the strand.
+      const t = v * Math.PI * 2, k = s < 0.45 ? s / 0.45 : (s - 0.45) / 0.55
+      if (s < 0.45) at.lerpVectors(hip, knee, k); else at.lerpVectors(knee, foot, k)
+      const w = (0.030 * (1 - s) + 0.007) * (1 + 0.45 * Math.exp(-(((s - 0.45) / 0.05) ** 2)))
+      o.set(at.x - Math.sin(a) * Math.cos(t) * w * side, at.y + Math.cos(a) * Math.cos(t) * w, at.z + Math.sin(t) * w)
+    }, (s) => [1, s, i, side], side > 0)
   }
   const g = new InstancedBufferGeometry(), r = rng(97)
   const one = build()

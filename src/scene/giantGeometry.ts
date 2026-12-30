@@ -5,7 +5,8 @@ import { meshBuilder } from './grid.ts'
 
 /**
  * One mesh for the whole animal. `aKind` tells the shader what each part is:
- * x: 0 body, 1 fin, 2 tendril, 3 garden. y: how far along the part, for bending. z: a random phase. w: side.
+ * x: 0 body, 1 fin, 2 tendril, 3 garden. y: how far along the part, for bending. z: a random phase.
+ * w: for a fin, which side, from 1 at the front edge to 2 at the back.
  */
 export function makeGiantGeometry(detail = 1) {
   const { grid, build } = meshBuilder()
@@ -16,7 +17,8 @@ export function makeGiantGeometry(detail = 1) {
 
   // Body: rings from nose to tail.
   grid(Math.round(150 * detail), Math.round(96 * detail), true, (u, v, o) => {
-    const uu = 0.0006 + u * 0.9988, an = v * Math.PI * 2
+    // Rings crowd together at the nose, so it closes to a point and rounds off.
+    const uu = Math.max(1e-7, (u < 0.12 ? (u / 0.12) ** 2.4 * 0.05 : 0.05 + ((u - 0.12) / 0.88) * 0.95) * 0.9994), an = v * Math.PI * 2
     const lobe = lobeAt(uu, an)
     const s = Math.sin(an), c = Math.cos(an)
     // A shallow brow in front of the eyes and a flat place on the back to land on.
@@ -37,12 +39,15 @@ export function makeGiantGeometry(detail = 1) {
       const an = v * Math.PI * 2
       let chord = root * (1 - s) ** 0.62 * (1 - tip) + root * tip * (1 - s ** 6)
       if (torn && s > 0.62 && s < 0.74) chord *= 0.5
+      // Knuckles along the front edge and a scalloped back one, where the rays end.
+      const front = 0.5 - 0.5 * Math.cos(an), knuckle = Math.sin(s * 38) ** 4 * (1 - s) * 0.045, scallop = Math.abs(Math.sin(s * 29)) ** 0.7 * 0.085 * Math.min(1, s * 4)
+      chord *= 1 + knuckle * front - (0.085 - scallop) * (1 - front)
       chord = Math.max(chord, 2)
       const z0 = -giantHalf + u0 * giantLength
       const thick = 34 * (1 - s) ** 1.2 * (root / 900) + 2.5
       const x = halfWidth(u0) * 0.72 + s * span
       o.set(side * x, -30 - drop * s * s + Math.sin(an) * thick, z0 + sweep * s ** 1.5 + Math.cos(an) * chord * 0.5 + chord * 0.12)
-    }, (s) => [1, s * (span / 1500), u0, side], side < 0)
+    }, (s, v) => [1, s * (span / 1500), u0, side * (1.5 + 0.5 * Math.cos(v * Math.PI * 2))], side < 0)
   fin(1, 0.36, 880, 1500, 760, 120, 0.12)
   fin(-1, 0.36, 880, 1500, 760, 120, 0.12, true)
   fin(1, 0.74, 420, 620, 420, 40, 0.1)
@@ -50,6 +55,15 @@ export function makeGiantGeometry(detail = 1) {
   // Tail flukes
   fin(1, 0.955, 330, 720, 460, -90, 0.08)
   fin(-1, 0.955, 330, 720, 460, -90, 0.08)
+
+  // Finlets down to the tail, above and below, like a tuna's.
+  for (const way of [1, -1]) for (let i = 0; i < 8; i++) {
+    const u = 0.70 + i * 0.031, tall = (105 - i * 8) * (way > 0 ? 1 : 0.8), y = (way > 0 ? backHeight(u) : bellyDepth(u)) * 0.95
+    grid(Math.max(5, Math.round(9 * detail)), 10, true, (s, v, o) => {
+      const an = v * Math.PI * 2, chord = 62 * (1 - s) ** 0.7 + 2
+      o.set(Math.cos(an) * (7 * (1 - s) + 0.8), way * (y + s * tall), -giantHalf + u * giantLength + s ** 1.4 * 95 + Math.sin(an) * chord * 0.5)
+    }, (s, v) => [1, s * 0.12, u, 1.5 + 0.5 * Math.sin(v * Math.PI * 2)], way < 0)
+  }
 
   // Tendrils under the belly.
   for (let i = 0; i < 34; i++) {

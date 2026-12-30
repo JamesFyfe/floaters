@@ -14,10 +14,14 @@ void main() {
     float ripple = sin(atan(p.z, p.x) * 3. + t * .33) * .006;
     p.xz *= 1. + breath * .018 + ripple;
     p.y *= 1. - breath * .022;
+    // A slow swell climbs from the root to the crown, and her ribs fill one after another.
+    p.xz *= 1. + .013 * sin(p.y * 4.5 - t * .8) * smoothstep(0., .3, aKind.y) + .007 * sin(floor(atan(p.z, p.x) * 2.8648 + 9.) * 2.4 + t * .7) * sin(aKind.y * 3.1416);
     // Struck like a drum: rings run out from the crown.
     p *= 1. + sin(aKind.y * 24. - uRung * 11.) * exp(-uRung * 1.3) * .022;
     p.xz *= 1. + uSplit * .07 * smoothstep(0., .4, aKind.y) * smoothstep(1., .6, aKind.y);
   } else if (aKind.x > 1.5) {
+    // What she catches is passed up inside the tentacles, in lumps.
+    if (aKind.w < 1.) p += normal * aKind.w * .55 * (1. - s) * pow(max(0., sin(s * 11. + t * .9 + aKind.z)), 10.) * smoothstep(.05, .2, s);
     float loose = s * s * min(1.6, .055 / max(aKind.w, .012) * .5 + .5);
     p.x += (sin(t * .42 + aKind.z - s * 4.2) * .15 + sin(t * .9 + aKind.z * 2. - s * 9.) * .035) * loose;
     p.z += (cos(t * .37 + aKind.z * 1.7 - s * 3.8) * .15 + .18) * loose;
@@ -82,6 +86,12 @@ void main() {
     col = mix(col, root ? vec3(.34, .18, .05) : vec3(.42, .25, .19), root ? smoothstep(.5, .7, n1) * .6 : s * .6);
     col *= .62 + .65 * n3;
     gloss = .35; thin = root ? .1 : .35 + s * .5;
+    if (vKind.w > 1.) {
+      // The frilled arms: thin and pale, flushed along the middle.
+      float edge = clamp((vKind.w - 1.1) / .8, 0., 1.);
+      col = mix(vec3(.50, .17, .15), vec3(.92, .62, .50), edge * .75 + .15) * (.8 + .35 * n3);
+      thin = 1.4; gloss = .25;
+    }
     // The bag's own shadow falls on what hangs under it.
     float under = smoothstep(-.45, -1.25, vL.y);
     col *= mix(.55, 1., under);
@@ -124,122 +134,6 @@ void main() {
   // Opening: the seams part and light comes out.
   if (bag) c += vec3(1.9, .95, .32) * uSplit * smoothstep(.55, .95, seam) * smoothstep(.95, .6, vKind.y) * (.7 + .3 * sin(uClock * 2.));
   outColor = vec4(c, 1.);
-}
-`
-
-const flyerLook = /* glsl */ `
-vec3 flyer(vec3 N, vec3 V, vec4 kind, float y, float tone) {
-  bool wing = kind.x > .5;
-  if (wing && dot(N, V) < 0.) N = -N;
-  vec3 hide = mix(vec3(.16, .15, .16), vec3(.24, .16, .12), tone), skin = mix(vec3(.50, .33, .25), vec3(.42, .22, .16), tone);
-  vec3 col = wing ? mix(skin * (.75 + .35 * kind.y), hide, kind.z * .85) : hide * (1. + .5 * smoothstep(.1, -.6, N.y));
-  float sunD = sunDepth(y), skyD = skyDepth(y);
-  float thru = wing ? (clamp(-dot(N, uKey), 0., 1.) * .5 + pow(clamp(dot(-V, uKey), 0., 1.), 3.)) * (1. - kind.z * .85) : 0.;
-  vec3 c = col * (uKeyColor * clamp(dot(N, uKey) * .85 + .15, 0., 1.) * .24 * sunD + uAmbient * (.55 + .25 * N.y) * skyD + murk(y) * 1.2);
-  c += vec3(1., .52, .30) * uKeyColor * thru * .10 * sunD;
-  c += uKeyColor * pow(clamp(dot(N, normalize(V + uKey)), 0., 1.), 30.) * .05 * sunD;
-  return c + uHorizon * pow(1. - abs(dot(N, V)), 4.) * .2 * skyD;
-}
-`
-/** Dragon-like flyers that keep a Floater company. Their paths come from the clock alone. */
-export const flyerVertex = /* glsl */ `
-in vec4 aKind; in vec4 aBird; in float aPair;
-out vec3 vWorld; out vec3 vN; out vec4 vKind; out float vTone;
-uniform float uClock; uniform float uSize;
-uniform float uHome; uniform vec4 uMob; uniform vec4 uYou; uniform float uSwoop; uniform mat3 uYourTurn; uniform float uDance;
-vec3 path(float t) {
-  float g = aBird.x * 6.283, way = aBird.y > .45 ? 1. : -1.;
-  float a = g + way * t * (26. / uSize) * (.7 + .5 * aBird.z);
-  float out_ = 1.22 + .85 * aBird.y + .16 * sin(t * .11 + g * 3.);
-  // Home for the night, in among the tentacles.
-  float k = smoothstep(aBird.z * .5, aBird.z * .5 + .5, uHome);
-  out_ = mix(out_, .50 + .28 * aBird.y, k);
-  vec3 p = vec3(cos(a) * out_, mix(-.55 + 1.25 * aBird.z + .20 * sin(t * .17 + g * 5.), -1. - .75 * aBird.z, k), sin(a) * out_) * uSize;
-  // Round and round whatever has come too close, each darting in by turns.
-  float m = smoothstep(aBird.x * .4, aBird.x * .4 + .6, uMob.w), b = t * (1.1 + aBird.y) * way + g;
-  float dart = 90. + 170. * (.5 + .5 * sin(t * 1.3 + g * 3.));
-  p = mix(p, uMob.xyz + vec3(cos(b) * dart, sin(t * .9 + g * 2.) * 70. + 30., sin(b) * dart), m);
-  // Some of them see you round.
-  if (aBird.x < .45) {
-    float side = aBird.y > .5 ? 1. : -1.;
-    vec3 slot = vec3(side * (62. + 150. * aBird.z), 6. + 26. * sin(t * .5 + g), -20. - 90. * aBird.x + 12. * sin(t * .8 + g));
-    p = mix(p, uYou.xyz + uYourTurn * slot, uYou.w * smoothstep(0., .5, uYou.w));
-  }
-  // Too fast near the nest: they cut across your nose.
-  if (aBird.x > .45 && aBird.x < .85) {
-    float s = t * 1.5 + g * 4.;
-    p = mix(p, uYou.xyz + uYourTurn * vec3(sin(s) * 190., cos(s * 1.7) * 46. + 20., -130. + cos(s) * 60.), uSwoop);
-  }
-  // Two lock claws and fall, spinning, and part at the last moment.
-  if (aPair > 0. && uDance >= 0.) {
-    float w = smoothstep(0., .22, uDance) * smoothstep(1., .82, uDance), d = smoothstep(.2, .85, uDance);
-    float spin = t * 4.2 + aPair * 3.1416;
-    p = mix(p, vec3(1.55 * uSize + cos(spin) * aBird.w * .75, (.7 - 2.1 * d) * uSize, sin(spin) * aBird.w * .75), w);
-  }
-  return p;
-}
-void main() {
-  vec3 here = path(uClock), next = path(uClock + .5), f = normalize(next - here + vec3(0., 0., -.01));
-  vec3 bend = normalize(path(uClock + 1.) - next) - f;
-  vec3 up = normalize(vec3(0., 1., 0.) + bend * 9.), side = normalize(cross(f, up));
-  up = cross(side, f);
-  float glide = smoothstep(-.5, .5, sin(uClock * .45 + aBird.x * 40.));
-  float beat = sin(uClock * (3.4 - aBird.w * .03) + aBird.x * 60.);
-  float s = aKind.x > .5 ? aKind.y : 0.;
-  float a = s * (.16 + beat * .75 * glide) - s * s * beat * .25 * glide;
-  vec3 q = position;
-  q.y += abs(position.x) * a - (aKind.x < .5 ? beat * .03 * glide : 0.);
-  q.x *= 1. - .22 * s * abs(beat) * glide;
-  if (aKind.x < .5) q.x += sin(uClock * 2.1 + aBird.x * 30. - aKind.y * 5.) * .10 * smoothstep(.4, 1., aKind.y);
-  mat3 to = mat3(side, up, -f);
-  vWorld = (modelMatrix * vec4(here + to * q * aBird.w, 1.)).xyz;
-  vN = to * normalize(normal + vec3(-sign(position.x) * a * 1.2, 0., 0.) * step(.5, aKind.x));
-  vKind = aKind; vTone = fract(aBird.x * 7.);
-  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
-}
-`
-export const flyerFragment = /* glsl */ `
-precision highp float;
-in vec3 vWorld; in vec3 vN; in vec4 vKind; in float vTone;
-out vec4 outColor;
-${airGLSL}
-${flyerLook}
-void main() { outColor = vec4(flyer(normalize(vN), normalize(cameraPosition - vWorld), vKind, vWorld.y, vTone), 1.); }
-`
-
-/** Hunters: the same family, larger, with embers for eyes. */
-export const hunterVertex = /* glsl */ `
-in vec3 aPhase; in vec4 aKind;   // where in its wingbeat, how hard it beats, and what it carries
-out vec3 vL; out float vCarry; out vec3 vWorld; out vec3 vN; out vec4 vKind;
-uniform float uClock;
-void main() {
-  vec3 p = position; vL = p; vKind = aKind;
-  float s = aKind.x > .5 ? aKind.y : 0., t = aPhase.x;
-  float beat = sin(t - s * .9), a = s * (.12 + beat * .62 * aPhase.y) - s * s * beat * .2 * aPhase.y;
-  vCarry = aPhase.z;
-  p.y += abs(p.x) * a - (aKind.x < .5 ? sin(t) * .03 : 0.);
-  if (aKind.x < .5) { p.x += sin(uClock * 3. + aPhase.x * .1 - aKind.y * 5.) * .12 * smoothstep(.4, 1., aKind.y); }
-  vec4 w = modelMatrix * instanceMatrix * vec4(p * 60., 1.);
-  vWorld = w.xyz;
-  vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal + vec3(-sign(position.x) * a * 1.2, 0., 0.) * step(.5, aKind.x)));
-  gl_Position = projectionMatrix * viewMatrix * w;
-}
-`
-export const hunterFragment = /* glsl */ `
-precision highp float;
-in vec3 vL; in vec3 vWorld; in vec3 vN; in vec4 vKind; in float vCarry;
-out vec4 outColor;
-uniform float uClock;
-${airGLSL}
-${flyerLook}
-void main() {
-  vec3 c = flyer(normalize(vN), normalize(cameraPosition - vWorld), vKind, vWorld.y, 1.);
-  // Up in the light they are dark shapes against the cloud.
-  c *= mix(vec3(1.), vec3(.13, .08, .08), smoothstep(-2300., -900., vWorld.y));
-  float eyes = vKind.x < .5 ? smoothstep(.022, .008, length(vec2(vL.z + .53, abs(vL.x) - .036))) * step(0., vL.y) : 0.;
-  float run = vKind.x > .5 ? vKind.z * pow(max(0., sin(vKind.y * 9. - uClock * 4.)), 10.) : 0.;
-  c += vec3(2.6, 1.5, .45) * vCarry * exp(-dot(vL - vec3(0., -.05, -.45), vL - vec3(0., -.05, -.45)) * 26.);
-  outColor = vec4(c + vec3(2.4, .62, .12) * eyes + vec3(1.3, .30, .07) * run * .5, 1.);
 }
 `
 

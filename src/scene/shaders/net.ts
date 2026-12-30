@@ -101,7 +101,7 @@ void main() {
 /** The Weavers themselves: along a spoke for a while, then round to the next. */
 export const climberVertex = /* glsl */ `
 in vec4 aKind; in vec4 aWho;
-out vec3 vN; out vec3 vWorld; out vec3 vL; out float vDepth; out float vLeg;
+out vec3 vN; out vec3 vWorld; out vec3 vL; out float vDepth; out vec2 vLeg;
 uniform vec3 uHoles[${mostHoles}];
 ${shape}
 vec2 spot(float t) {
@@ -118,11 +118,27 @@ vec2 spot(float t) {
 }
 void main() {
   vec2 p = spot(uClock), q = spot(uClock + .4);
-  vec2 f = normalize(q - p + vec2(1e-3, 0.));
+  // Walks the way it is going, and hangs head up when it stops.
+  float going = length(q - p) / .4, walk = smoothstep(.3, 2.5, going);
+  vec2 f = normalize(mix(vec2(0., 1.), (q - p) / max(going * .4, 1e-3), walk) + vec2(1e-3, 0.));
   float size = 5. + 5. * aWho.z;
-  vec3 o = position; vL = o; vLeg = aKind.x;
-  // Eight legs, moving in turn.
-  if (aKind.x > .5) o += vec3(0., sin(uClock * 5. + aKind.z * 1.57 + aWho.x * 20.) * .10, abs(cos(uClock * 5. + aKind.z * 1.57 + aWho.x * 20.)) * .06) * aKind.y;
+  vec3 o = position; vL = o; vLeg = aKind.xy;
+  if (aKind.x > .5 && aKind.x < 1.5) {
+    // Four feet hold while four step: back slowly on the strand, then lifted and set down ahead.
+    float pair = floor(aKind.z * .5), k = fract(uClock * (.7 + .16 * going) + mod(pair + step(0., aKind.w), 2.) * .5 + pair * .06 + aWho.x);
+    float ahead = k < .62 ? mix(1., -1., k / .62) : mix(-1., 1., smoothstep(.62, 1., k));
+    float lift = k > .62 ? sin((k - .62) / .38 * 3.1416) : 0.;
+    o.y += ahead * .13 * aKind.y * walk;
+    o.z += lift * .16 * sin(aKind.y * 2.2) * walk;
+    // Standing still, the front pair draws silk and pulls it tight.
+    float work = (1. - walk) * step(pair, .5) * aKind.y;
+    o.xy += vec2(-aKind.w * (.16 + .12 * sin(uClock * 3.4 + aKind.w)), -.10 + .12 * cos(uClock * 3.4 + aKind.w)) * work;
+    o.z += (.12 + .08 * sin(uClock * 6.8)) * work;
+  } else {
+    // The body rides on its legs, and the lantern swings behind.
+    o.z += sin(uClock * (.7 + .16 * going) * 12.566) * .012 * walk + sin(uClock * 1.1 + aWho.x * 9.) * .012;
+    if (o.y < -.02) { float hang = -.02 - o.y; o.x += sin(uClock * 1.9 + aWho.x * 20.) * .16 * hang; o.xz *= 1. + .05 * sin(uClock * 2.2 + aWho.w * 9.) * smoothstep(0., .2, hang); }
+  }
   o *= size;
   vec3 local = sway(p) + vec3(f.y * o.x + f.x * o.y, -f.x * o.x + f.y * o.y, o.z);
   vec4 w = modelMatrix * vec4(local, 1.), e = viewMatrix * w;
@@ -134,7 +150,7 @@ void main() {
 export const climberFragment = /* glsl */ `
 precision highp float;
 precision highp sampler2D;
-in vec3 vN; in vec3 vWorld; in vec3 vL; in float vDepth; in float vLeg;
+in vec3 vN; in vec3 vWorld; in vec3 vL; in float vDepth; in vec2 vLeg;
 out vec4 outColor;
 uniform float uClock;
 ${airGLSL}
@@ -142,10 +158,21 @@ ${afterGLSL}
 void main() {
   vec3 V = normalize(cameraPosition - vWorld), N = normalize(vN);
   float dist = distance(cameraPosition, vWorld), rim = pow(1. - abs(dot(N, V)), 2.);
-  vec3 col = mix(vec3(.20, .09, .07), vec3(.55, .30, .18), smoothstep(-.3, .2, vL.y));
-  vec3 c = col * (uAmbient * .8 * skyDepth(vWorld.y) + murk(vWorld.y) * 3. + uKeyColor * .1 * sunDepth(vWorld.y)) + vec3(.25, .9, .7) * rim * .30;
-  // A lantern in the belly.
-  if (vLeg < .5) c += vec3(.35, 1.2, .9) * smoothstep(.0, -.3, vL.y) * (.7 + .3 * sin(uClock * 2. + vWorld.x));
+  bool leg = vLeg.x > .5 && vLeg.x < 1.5, eye = vLeg.x > 1.5;
+  vec3 col = mix(vec3(.26, .11, .08), vec3(.50, .27, .16), smoothstep(-.1, .2, vL.y));
+  // Banded legs with pale feet.
+  if (leg) col = mix(mix(vec3(.17, .07, .06), vec3(.66, .38, .22), smoothstep(-.2, .3, sin(vLeg.y * 26.))), vec3(.80, .66, .48), smoothstep(.88, 1., vLeg.y));
+  float nl = dot(N, uKey), sky = skyDepth(vWorld.y);
+  vec3 c = col * (uAmbient * (.7 + .3 * N.y) * sky + murk(vWorld.y) * (2.4 + N.y) + uKeyColor * max(0., nl) * .16 * sunDepth(vWorld.y));
+  c += vec3(.25, .9, .7) * rim * (leg ? .14 : .26);
+  // A lantern in the belly, seen between dark ribs, and its light on the legs.
+  float beat = .7 + .3 * sin(uClock * 2. + vWorld.x * .01);
+  float belly = smoothstep(-.04, -.22, vL.y);
+  if (!leg && !eye) {
+    float ribs = smoothstep(.15, .75, abs(sin(vL.y * 26. + abs(vL.x) * 5.)));
+    c += vec3(.35, 1.2, .9) * belly * beat * (.10 + .95 * ribs * (.35 + .65 * abs(dot(N, V))));
+  } else if (leg) c += vec3(.20, .75, .55) * beat * .22 * smoothstep(.7, .0, vLeg.y) * smoothstep(.15, -.35, vL.y);
+  else c = vec3(.01) + vec3(.55, 1.5, 1.1) * (.25 + pow(max(0., dot(N, V)), 3.)) * .7;
   float a = exp(-dist / 5200.) * seen(gl_FragCoord.xy / uFrame, dist, vDepth);
   outColor = vec4(print(c) * a, a);
 }

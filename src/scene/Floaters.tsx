@@ -5,8 +5,10 @@ import { tenderSeeds, tendersEach } from '../game/life/floaters.ts'
 import { rng } from '../game/noise.ts'
 import { sim } from '../game/sim.ts'
 import { air, noiseTexture } from './air.ts'
-import { makeFloaterGeometry, makeFlyerGeometry } from './floaterGeometry.ts'
-import { floaterFragment, floaterVertex, flyerFragment, flyerVertex, speckFragment, speckVertex } from './shaders/floater.ts'
+import { makeFloaterGeometry } from './floaterGeometry.ts'
+import { makeFlyerGeometry } from './flyerGeometry.ts'
+import { floaterFragment, floaterVertex, speckFragment, speckVertex } from './shaders/floater.ts'
+import { flyerFragment, flyerVertex } from './shaders/flyer.ts'
 
 const v = new Vector3(), inv = new Matrix4()
 const flyers = tendersEach, specks = 1500

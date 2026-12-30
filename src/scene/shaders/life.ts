@@ -4,7 +4,7 @@ import { eyeRadius, eyeSpot, padZ } from '../../game/giantShape.ts'
 export const giantVertex = /* glsl */ `
 in vec4 aKind;
 out vec3 vLocal; out vec3 vWorld; out vec3 vN; out vec3 vObjN; out vec4 vKind;
-uniform float uClock; uniform float uAlarm; uniform float uFurl;
+uniform float uClock; uniform float uAlarm; uniform float uFurl; uniform float uSang;
 void main() {
   vec3 p = position;
   vec3 n = normal;
@@ -18,8 +18,14 @@ void main() {
     float beat = uClock * (.36 + uAlarm * .3) - s * 2.3 - aKind.z * 5.;
     p.y += sin(beat) * s * s * 360. + sin(beat * .5) * s * 26.;
     // The edge ripples as air slides off it.
-    p.y += sin(p.z * .017 - uClock * 2.1 + s * 3.) * s * (5. + 9. * s) * (1. - uFurl);
-    n = normalize(n + vec3(-aKind.w * cos(beat) * s * .35, 0., 0.));
+    float side = sign(aKind.w), chord = abs(aKind.w) - 1.;
+    p.y += sin(p.z * .017 - uClock * 2.1 + s * 3.) * s * (3. + 15. * s) * chord * (1. - uFurl);
+    // The front edge leads each stroke and the back edge gives way behind it, more toward the tip.
+    p.y -= cos(beat) * (chord - .3) * s * (90. + 120. * s) * (1. - uFurl);
+    // On the way up the tip draws in and back.
+    float up = max(0., cos(beat)) * s * s * (1. - uFurl);
+    p.x -= side * up * 90.; p.z += up * 70.;
+    n = normalize(n + vec3(-side * cos(beat) * s * .35, 0., cos(beat) * s * .25));
     swim = sin(uClock * .42 - (-1500. + aKind.z * 3000.) * .0021) * 40. * (.25 + 2.4 * aKind.z * aKind.z);
   } else if (aKind.x > 1.5 && aKind.x < 2.5) {
     float s = aKind.y * (1. - uFurl);
@@ -28,6 +34,12 @@ void main() {
     p.y = mix(p.y, max(p.y, -340. * (1. - u * .6)), up);
     p.x += sin(uClock * .31 + aKind.z - s * 3.4) * s * 120.;
     p.z += cos(uClock * .27 + aKind.z * 2. - s * 2.8) * s * 95.;
+    if (aKind.w > .5) {
+      // The ruff rises and falls in turn, and stands up when she sings or takes fright.
+      float lift = .25 * sin(uClock * .55 - aKind.z * 1.4) + max(uAlarm, uSang >= 0. ? sin(min(uSang / 7., 1.) * 3.1416) : 0.);
+      p.y += lift * s * 210. * (1. - .4 * s);
+      p.z -= lift * s * s * 160.;
+    }
   } else if (aKind.x > 2.5) {
     p.x += sin(uClock * .9 + aKind.z + p.z * .01) * aKind.y * aKind.y * 2.2;
   }
@@ -35,6 +47,9 @@ void main() {
     // Breathing: the belly and flanks fill and empty.
     float breath = sin(uClock * .4189 - 1.2);
     p.xy *= 1. + .022 * breath * smoothstep(.45, -.3, n.y) * smoothstep(0., .2, u) * smoothstep(.85, .5, u);
+    // Her throat fills when she sings, and trembles with the note.
+    float song = uSang >= 0. ? smoothstep(0., .8, uSang) * smoothstep(7., 5., uSang) : 0.;
+    p.xy *= 1. + song * (.085 + .012 * sin(uClock * 7. - p.z * .02)) * exp(-pow((u - .15) / .075, 2.)) * smoothstep(.2, -.5, n.y);
   }
   p.y += swim;
   vec4 w = modelMatrix * vec4(p, 1.);
@@ -73,6 +88,8 @@ void main() {
   vec3 L = vLocal;
   float kind = vKind.x;
   bool body = kind < .5, fin = kind > .5 && kind < 1.5, tendril = kind > 1.5 && kind < 2.5, garden = kind > 2.5;
+  // Rows and pleats fade where they would all meet at the tip of her nose.
+  float snout = smoothstep(-1494., -1400., L.z);
   bool frond = tendril && vKind.w > .5;
   float barb = frond ? vKind.w - 1. : 0.;
   // Fronds are feathers: bare gaps between the barbs.
@@ -82,7 +99,7 @@ void main() {
   float h = bumpAt(L, far);
   float around = atan(vObjN.y, abs(vObjN.x) + 1e-4);
   float belly = smoothstep(.05, -.55, vObjN.y);
-  float pleat = body ? sin(atan(L.y, abs(L.x)) * 46. + sin(L.z * .004) * 1.4) * belly * smoothstep(700., -900., L.z) : 0.;
+  float pleat = body ? sin(atan(L.y, abs(L.x)) * 46. + sin(L.z * .004) * 1.4) * belly * smoothstep(700., -900., L.z) * snout : 0.;
   // Ribs fan out along each fin and fork toward its edge.
   float ribs = (L.z * .021 + vKind.y * 5.) + h * .7;
   float veins = fin ? max(pow(1. - abs(sin(ribs)), 9.), pow(1. - abs(sin(ribs * 2.03 + 1.)), 12.) * smoothstep(.25, .7, vKind.y)) : 0.;
@@ -95,7 +112,7 @@ void main() {
     float strength = mix(5.5, 17., smoothstep(200., 3000., far));
     vec3 slope = (t1 * gx + t2 * gy) * strength;
     float s = atan(L.y, abs(L.x));
-    slope += cross(On, vec3(0., 0., 1.)) * sign(L.x) * cos(s * 46. + sin(L.z * .004) * 1.4) * belly * (body ? smoothstep(700., -900., L.z) : 0.) * .32;
+    slope += cross(On, vec3(0., 0., 1.)) * sign(L.x) * cos(s * 46. + sin(L.z * .004) * 1.4) * belly * (body ? smoothstep(700., -900., L.z) * snout : 0.) * .32;
     N = normalize(N - uTurn * slope);
   }
   h += pleat * .10 - veins * .06;
@@ -112,7 +129,7 @@ void main() {
     float rand = fract(sin(dot(floor(g), vec2(12.99, 78.23))) * 43758.5);
     float r0 = length(fract(g) - .5 - (rand - .5) * .3);
     float spot = smoothstep(.12 + .20 * rand, .06 + .16 * rand, r0) * (.35 + .65 * rand);
-    col = mix(col, vec3(.84, .70, .52), spot * .62 * smoothstep(-.05, .45, vObjN.y));
+    col = mix(col, vec3(.84, .70, .52), spot * .62 * snout * smoothstep(-.05, .45, vObjN.y));
     // A soft lighter edge where dark back meets pale belly.
     col = mix(col, vec3(.80, .42, .28), exp(-pow((vObjN.y + .22) * 5.5, 2.)) * .55);
   }
@@ -142,7 +159,11 @@ void main() {
   float bands = sin(L.z * .013 + mottle * 6.) * .5 + .5;
   col = mix(col, col * vec3(.80, .66, .58), bands * .35 * (1. - belly));
   col *= mix(.80, .62, smoothstep(150., 1200., far)) + mix(.30, .55, smoothstep(150., 1200., far)) * h;
-  if (fin) { col = mix(mix(col, vec3(.25, .11, .10), .7), vec3(.80, .44, .26), smoothstep(.05, .85, vKind.y)); col = mix(col, vec3(.16, .055, .05), veins * .7); }
+  if (fin) { col = mix(mix(col, vec3(.25, .11, .10), .7), vec3(.80, .44, .26), smoothstep(.05, .85, vKind.y)); col = mix(col, vec3(.16, .055, .05), veins * .7);
+    // Dark along the front, blotched behind, and worn pale at the back edge.
+    float chord = abs(vKind.w) - 1.;
+    col = mix(col, vec3(.20, .10, .10), smoothstep(.22, .02, chord) * .6 + smoothstep(.48, .66, mottle) * .35);
+    col = mix(col, vec3(.98, .74, .56), smoothstep(.86, 1., chord) * .5); }
   if (tendril) col = mix(vec3(.80, .55, .42), vec3(.95, .78, .62), vKind.y);
   if (frond) col = mix(vec3(.50, .14, .13), vec3(.92, .54, .38), smoothstep(.0, .5, vKind.y) * .6 + barb * .5);
   if (garden) col = mix(vec3(.10, .10, .12), vKind.w > .5 ? vec3(.62, .10, .12) : vec3(.07, .30, .26), vKind.y);
@@ -204,7 +225,7 @@ void main() {
       vec2 cell = vec2(fract(L.z / (46. + float(k) * 17.)) - .5, row * 7.5);
       float size = .10 + .05 * sin(floor(L.z / (46. + float(k) * 17.)) * 7.7);
       size += .13 * full;
-      c += uGlowTint * full * (.65 + full) * (1. - smoothstep(.01, .13, row)) * pulse;
+      c += uGlowTint * full * (.65 + full) * (1. - smoothstep(.01, .13, row)) * pulse * snout;
       glow += smoothstep(size, size * .25, length(cell)) * smoothstep(1400., 1150., abs(L.z));
     }
     // The landing ring on her back.
@@ -253,29 +274,38 @@ void main() {
 }
 `
 
-/** Drifters: bells of thin skin. Instanced, with a phase, a size and a glow each. */
+/** Drifters: bells of thin skin. Instanced, with a phase, a size, a glow and the way the air drags at each. */
 export const drifterVertex = /* glsl */ `
-in vec3 aLife;
-out vec3 vL; out vec3 vWorld; out vec3 vN; out vec3 vLife;
+in vec3 aLife; in vec3 aDrag; in vec4 aKind;
+out vec3 vL; out vec3 vWorld; out vec3 vN; out vec3 vLife; out vec4 vKind; out float vStroke;
 uniform float uClock;
+float grip(float t) { return pow(.5 + .5 * sin(t), 2.2); }
 void main() {
-  vec3 p = position; vL = p; vLife = aLife;
+  vec3 p = position; vL = p; vLife = aLife; vKind = aKind;
   // A stroke starts at the crown and runs down to the skirt: a quick squeeze, then a slow opening.
-  float t = uClock * 1.5 + aLife.x, late = t - smoothstep(1., -.35, p.y) * 1.1;
-  float squeeze = pow(.5 + .5 * sin(late), 2.2);
-  float around = atan(position.z, position.x);
-  if (p.y > -.37) {
+  float t = uClock * 1.5 + aLife.x;
+  t += .35 * cos(t);
+  float rim = t - 1.1, s = aKind.y, around = atan(position.z, position.x);
+  float hem = 1.12 - .32 * grip(rim);
+  vStroke = grip(aKind.x < .5 ? t - smoothstep(1., -.35, p.y) * 1.1 : rim - s * 2.6);
+  if (aKind.x < .5) {
     float low = smoothstep(.9, -.3, p.y);
-    p.xz *= 1. + (.10 - squeeze * .26) * low + sin(around * 14. + uClock * 1.3) * .018 * low * low;
-    p.y *= 1. + squeeze * .10 - .04;
+    p.xz *= mix(1., hem, low * low * (3. - 2. * low)) - .05 * vStroke * (1. - low);
+    // The skirt is thrown out late, like the edge of a cloth, and shivers.
+    p.xz *= 1. + low * low * low * (.05 * sin(rim - 1.3) + .014 * sin(around * 8. + uClock * 2.2));
+    p.y += vStroke * .09 * (1. - low) - low * low * .07 * cos(rim - .5);
+  } else {
+    float len = aKind.x < 1.5 ? aKind.w : 1.4, root = aKind.x < 1.5 ? -.13 : -.10;
+    // Each squeeze is passed down the length, then the air has its way with the rest.
+    float follow = aKind.x < 1.5 ? hem * mix(1., .80 - .30 * vStroke, smoothstep(0., .7, s)) : 1. - .12 * grip(rim) + .35 * s * vStroke;
+    p.xz *= follow;
+    p.y = root + (p.y - root) * (1.05 - .20 * grip(rim - s * 1.4)) - (aKind.x < 1.5 ? .07 * cos(rim - .5) : 0.);
+    float sway = s * len * (aKind.x < 1.5 ? .13 : .09);
+    p.x += (sin(uClock * .9 + aKind.z * .4 + aLife.x - s * 4.2) + .4 * sin(uClock * 1.9 + aKind.z - s * 9.)) * sway;
+    p.z += (cos(uClock * .8 + aKind.z * .5 + aLife.x * 2. - s * 3.8) + .4 * cos(uClock * 1.7 + aKind.z - s * 8.)) * sway;
+    p -= aDrag * s * s * len * 1.1;
   }
-  else {
-    float s = (-.35 - p.y);
-    p.xz *= 1. - squeeze * .16;
-    p.y += squeeze * .10 - s * .12 * squeeze;
-    p.x += sin(uClock * 1.1 + aLife.x - s * 2.6 + position.z * 3.) * s * .22;
-    p.z += s * .35 + cos(uClock * .9 + aLife.x * 2. - s * 2.2) * s * .16;
-  }
+  p.y += (grip(rim + .3) - .4) * .10;
   vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.);
   vWorld = w.xyz;
   vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
@@ -284,39 +314,64 @@ void main() {
 `
 export const drifterFragment = /* glsl */ `
 precision highp float;
-in vec3 vL; in vec3 vWorld; in vec3 vN; in vec3 vLife;
+precision highp sampler3D;
+in vec3 vL; in vec3 vWorld; in vec3 vN; in vec3 vLife; in vec4 vKind; in float vStroke;
 out vec4 outColor;
-uniform float uClock;
+uniform float uClock; uniform sampler3D uNoise;
 ${airGLSL}
 void main() {
   vec3 V = normalize(cameraPosition - vWorld), N = normalize(vN);
   if (dot(N, V) < 0.) N = -N;
-  float az = atan(vL.z, vL.x), ndv = abs(dot(N, V)), bell = step(-.37, vL.y);
-  float gore = pow(abs(sin(az * 7.)), 6.);
+  bool isBell = vKind.x < .5, arm = vKind.x > 1.5;
+  float az = atan(vL.z, vL.x), ndv = abs(dot(N, V)), bell = isBell ? 1. : 0., under = isBell ? step(.62, vKind.y) : 0., outer = bell - under;
   // Each has a color of its own: rose, amber, or lilac.
   float who = fract(vLife.x * 3.7);
-  vec3 warm = mix(vec3(.80, .40, .33), vec3(.84, .56, .28), smoothstep(.3, .5, who));
-  warm = mix(warm, vec3(.56, .40, .50), smoothstep(.62, .8, who));
-  vec3 col = mix(warm, warm * vec3(.55, .28, .42), smoothstep(.1, 1., vL.y) * .8 + gore * .3);
-  // Branching canals inside the bell, and a pale frilled skirt.
-  float canal = pow(1. - abs(sin(az * 7. + sin(vL.y * 9.) * .22)), 14.) * smoothstep(.96, .5, vL.y) * bell;
-  col = mix(col, vec3(1., .82, .74), canal * .5 + smoothstep(-.12, -.3, vL.y) * bell * .5);
-  // Through thin skin you see the dark cup of the stomach.
-  float cup = smoothstep(.62, .92, ndv) * smoothstep(-.1, .35, vL.y) * bell;
-  col = mix(col, warm * vec3(.60, .16, .22), cup * .5);
+  vec3 warm = mix(vec3(.80, .36, .31), vec3(.84, .52, .24), smoothstep(.3, .5, who));
+  warm = mix(warm, vec3(.52, .36, .54), smoothstep(.62, .8, who));
+  vec3 deep = warm * vec3(.60, .17, .24);
+  float n1 = texture(uNoise, vL * .9 + vLife.x).r, n2 = texture(uNoise, vL * 3.7 + vLife.x).g;
+  vec3 col = warm; float canal = 0., lamps = 0., organ = 0.;
+  if (isBell) {
+    float low = smoothstep(.95, -.3, vL.y), r = length(vL.xz);
+    // Canals run down from the crown and fork on their way to the skirt.
+    float wander = (n1 - .5) * 1.5 + (n2 - .5) * .12;
+    float trunk = pow(1. - abs(sin(az * 8. + wander)), mix(22., 10., low));
+    float fork = pow(1. - abs(sin(az * 24. + wander * 3. + sin(vL.y * 11.))), 12.) * smoothstep(.35, .0, vL.y);
+    canal = max(trunk * smoothstep(1., .85, vL.y), fork * .6) * outer;
+    // Four loops in the crown, seen through the skin.
+    float q = mod(az + .785, 1.5708) - .785;
+    vec2 at = vec2(cos(q), sin(q)) * r - vec2(.36, 0.);
+    organ = smoothstep(.075, .03, abs(length(at * vec2(1., .85)) - .15 + (n2 - .5) * .05)) * smoothstep(.13, .02, at.x) * step(.3, vL.y) * outer;
+    // Freckles, thick on the crown and thin at the skirt.
+    float freckle = smoothstep(.56, .70, n2) * (1. - low * .7);
+    col = mix(warm, deep, smoothstep(.1, 1., vL.y) * .45 + smoothstep(.40, .70, n1) * .30);
+    col = mix(col, deep * .8, freckle * .5);
+    col = mix(col, vec3(1., .80, .70), canal * .42);
+    col = mix(col, vec3(1., .74, .52), organ * .8);
+    float hem = smoothstep(-.14, -.30, vL.y) * smoothstep(.45, .7, r);
+    col = mix(col, vec3(1., .84, .74), hem * .6);
+    // One light on every scallop.
+    lamps = smoothstep(.30, .10, length(vec2(sin(az * 8.) * .9, (vL.y + .24) * 7.))) * outer;
+    col = mix(col, deep * .55, under * smoothstep(.75, .1, r) * .8);
+  } else if (arm) col = mix(warm * vec3(.95, .55, .55), vec3(1., .85, .76), pow(abs(vKind.w), 3.) * .8);
+  else col = mix(warm, vec3(1., .86, .78), .35 + .3 * vKind.y);
   float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y), nl = dot(N, uKey);
-  float back = pow(clamp(dot(-V, uKey), 0., 1.), 2.5);
-  vec3 c = col * (uKeyColor * (clamp(nl * .7 + .3, 0., 1.) * .15 + back * .30) * sunD + uAmbient * (.36 + .26 * N.y) * skyD + murk(vWorld.y));
+  float back = pow(clamp(dot(-V, uKey), 0., 1.), 2.5), thin = isBell ? .35 + .65 * (1. - ndv) : .8;
+  vec3 c = col * (uKeyColor * (clamp(nl * .75 + .25, 0., 1.) * .15 + back * .28 * thin) * sunD + uAmbient * (.36 + .26 * N.y) * skyD + murk(vWorld.y));
+  // Light gathers in the wall of the bell, where there is most of it to pass through.
+  c += warm * vec3(1., .62, .5) * uKeyColor * sunD * (.035 + .05 * vStroke) * pow(1. - ndv, 1.5) * bell;
   float rim = pow(1. - ndv, 2.2);
-  c += (uHorizon * skyD + uKeyColor * .12 * sunD) * rim * .5;
+  c += (uHorizon * skyD + uKeyColor * .12 * sunD) * rim * (isBell ? .42 : .15);
   vec3 film = .5 + .5 * cos(6.283 * (vec3(0., .33, .62) + ndv * 1.6 + vL.y * .4 + who));
-  c += film * (uHorizon * skyD * .22 + uKeyColor * sunD * .02) * pow(1. - ndv, 1.3) * bell;
-  c += uKeyColor * pow(clamp(dot(N, normalize(V + uKey)), 0., 1.), 60.) * .10 * sunD * bell;
+  c += film * (uHorizon * skyD * .16 + uKeyColor * sunD * .015) * pow(1. - ndv, 1.3) * outer;
+  float shine = clamp(dot(N, normalize(V + uKey)), 0., 1.);
+  c += uKeyColor * (pow(shine, 50.) * .06 + pow(shine, 400.) * .5) * sunD * outer;
+  c *= 1. - .35 * under;
   float need = clamp(1.2 - uDay * .85 + (1. - sunD), .3, 1.5);
-  float spots = smoothstep(.86, .97, sin(atan(vL.z, vL.x) * 14.) * sin(vL.y * 17.));
-  float beat = .6 + .4 * sin(uClock * 1.5 + vLife.x);
-  float run = pow(.5 + .5 * sin(uClock * 1.5 + vLife.x - smoothstep(1., -.35, vL.y) * 3. - 1.), 4.);
-  c += vec3(.35, .95, .85) * (spots * (.7 + 1.2 * run) + canal * run * .8 + rim * .28 + (vL.y < -.4 ? .3 : 0.)) * vLife.z * need * beat;
+  // Its light runs down with the stroke, crown to skirt to the ends of the tentacles.
+  float beads = isBell ? 0. : arm ? pow(abs(vKind.w), 6.) * .35 : pow(max(0., sin(vKind.y * 48.)), 8.) * 1.1 + .12;
+  float glow = lamps * (1. + 1.4 * vStroke) + canal * (.12 + .8 * vStroke) + organ * (.35 + .5 * vStroke) + rim * .25 * outer + beads * (.35 + 1.5 * vStroke);
+  c += mix(vec3(.35, .95, .85), vec3(1., .62, .40), organ * .6) * glow * vLife.z * need * .85;
   outColor = vec4(c, 1.);
 }
 `

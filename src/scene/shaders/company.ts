@@ -6,8 +6,8 @@ import { padZ } from '../../game/giantShape.ts'
  * alone, in her frame, so thousands cost the game nothing.
  */
 export const skimmerVertex = /* glsl */ `
-in vec4 aBird;    // group, place in it (two numbers), size
-out vec3 vWorld; out vec3 vN; out float vTip; out float vTone;
+in vec4 aKind; in vec4 aBird;    // group, place in it (two numbers), size
+out vec3 vWorld; out vec3 vN; out float vTip; out float vTone; out vec4 vKind; out vec3 vL;
 uniform float uClock; uniform float uScale; uniform float uBody;
 uniform float uBurst; uniform float uSettle; uniform vec4 uJoin; uniform vec4 uGather;
 float girth(float u) { return pow(max(sin(3.14159 * pow(u, .62)), 0.), .72) * (1. - .28 * u); }
@@ -53,33 +53,60 @@ void main() {
   vec3 up = normalize(vec3(0., 1., 0.) + bend * 7.), side = normalize(cross(f, up));
   up = cross(side, f);
   float flapOn = max(uBurst, smoothstep(-.35, .5, sin(uClock * .8 + aBird.y * 31.))) * (1. - uSettle);
-  float beat = sin(uClock * (7.5 - aBird.w * .12) + aBird.y * 40.);
-  float s = abs(position.x);
-  float lift = s * s * (.16 + beat * .62 * flapOn);
-  vec3 p = (side * position.x + up * (position.y + lift) - f * position.z) * aBird.w / uScale;
+  float ph = uClock * (7.5 - aBird.w * .12) + aBird.y * 40.;
+  ph -= .3 * sin(ph);
+  float s = abs(position.x), way = position.x < 0. ? -1. : 1., power = .85 * flapOn;
+  vec3 q = position, n = normal;
+  if (aKind.x > .5 && aKind.x < 1.5) {
+    // The arm beats and the long hand bends after it. Gliding, the wings are held in a shallow bow.
+    float arm = min(s, .38), hand = max(s - .38, 0.), rise = max(0., cos(ph)) * power;
+    float a = .16 + power * .72 * sin(ph) - uSettle * .08, b = a - .22 * (1. - flapOn) + power * .75 * sin(ph - 1.1);
+    float at = mix(a, b, smoothstep(0., .08, hand));
+    vec2 e = vec2(cos(a), sin(a)) * arm + vec2(cos(b), sin(b)) * hand * (1. - .25 * rise);
+    q = vec3(way * e.x, e.y + q.y, q.z + hand * rise * .5);
+    q.y -= cos(ph) * power * aKind.z * s * .16;
+    n = vec3(way * (n.x * way * cos(at) - n.y * sin(at)), n.x * way * sin(at) + n.y * cos(at), n.z);
+  } else if (aKind.x > 1.5) {
+    q.y += sin(uClock * 5. - aKind.y * 4. + aBird.y * 20.) * .10 * aKind.y;
+    q.x += (sin(uClock * 3.1 - aKind.y * 3. + aBird.y * 9.) * .06 + dot(bend, side) * .8) * aKind.y;
+  }
+  q.y -= sin(ph) * power * .07;
+  vec3 p = (side * q.x + up * q.y - f * q.z) * aBird.w / uScale;
   vec4 w = modelMatrix * vec4(here + p, 1.);
   vWorld = w.xyz;
-  vN = mat3(modelMatrix) * normalize(up - side * sign(position.x) * s * beat * .8 * flapOn);
-  vTip = s; vTone = aBird.y;
+  vN = mat3(modelMatrix) * normalize(side * n.x + up * n.y - f * n.z);
+  vTip = aKind.x < .5 ? 0. : s; vTone = aBird.y; vKind = aKind; vL = position;
   gl_Position = projectionMatrix * viewMatrix * w;
 }
 `
 export const skimmerFragment = /* glsl */ `
 precision highp float;
-in vec3 vWorld; in vec3 vN; in float vTip; in float vTone;
+in vec3 vWorld; in vec3 vN; in float vTip; in float vTone; in vec4 vKind; in vec3 vL;
 out vec4 outColor;
 uniform vec3 uGlowTint;
 ${airGLSL}
 void main() {
   vec3 V = normalize(cameraPosition - vWorld), N = normalize(vN);
-  bool below = dot(N, V) < 0.;
-  if (below) N = -N;
-  vec3 col = below ? vec3(.92, .80, .70) : mix(vec3(.90, .42, .26), vec3(.36, .13, .30), smoothstep(.35, .95, vTip));
-  col = mix(col, vec3(.95, .86, .74), smoothstep(.2, 0., vTip) * .6);
+  bool body = vKind.x < .5, wing = vKind.x > .5 && vKind.x < 1.5;
+  if (!body && dot(N, V) < 0.) N = -N;
+  float px = fwidth(vL.x) + fwidth(vL.z), near = smoothstep(.05, .012, px);
+  // Coral wings going plum at the tip, a dark front edge, pale bars, and each flock a little different.
+  vec3 coral = mix(vec3(.92, .42, .24), vec3(.90, .56, .26), vTone), plum = vec3(.34, .11, .28);
+  vec3 col = mix(coral, plum, smoothstep(.40, .95, vTip));
+  if (wing) {
+    col = mix(col, plum * .7, smoothstep(.22, .06, vKind.z) * .75);
+    float bar = smoothstep(.35, .75, sin(vTip * 24. + vKind.z * 3.));
+    col = mix(col, vec3(1., .84, .66), bar * smoothstep(.35, .7, vKind.z) * .55 * near);
+    col *= 1. - .25 * near * pow(abs(sin(vL.x * 60. + vL.z * 16.)), 8.);
+    col = mix(col, vec3(.97, .86, .72), smoothstep(.22, .04, vTip) * .5);
+  } else if (body) {
+    col = mix(vec3(.40, .16, .22), vec3(.97, .86, .74), smoothstep(.035, -.02, vL.y));
+    col = mix(col, vec3(.02), smoothstep(.030, .018, length(vec2(vL.z + .36, vL.y - .035))) * near);
+  } else col = mix(coral, plum, vKind.y);
   float sunD = sunDepth(vWorld.y), skyD = skyDepth(vWorld.y);
   float back = clamp(-dot(N, uKey), 0., 1.) + pow(clamp(dot(-V, uKey), 0., 1.), 4.);
-  vec3 c = col * (uKeyColor * (clamp(dot(N, uKey) * .8 + .2, 0., 1.) * .24 + back * .2) * sunD + uAmbient * .7 * skyD + murk(vWorld.y));
-  c += uGlowTint * smoothstep(.8, 1., vTip) * clamp(1.1 - uDay, .1, 1.) * 1.6;
+  vec3 c = col * (uKeyColor * (clamp(dot(N, uKey) * .8 + .2, 0., 1.) * .24 + back * (body ? .02 : .2)) * sunD + uAmbient * .7 * skyD + murk(vWorld.y));
+  c += uGlowTint * (wing ? smoothstep(.8, 1., vTip) : vKind.x > 1.5 ? smoothstep(.75, .95, vKind.y) : 0.) * clamp(1.1 - uDay, .1, 1.) * 1.6;
   outColor = vec4(c, 1.);
 }
 `

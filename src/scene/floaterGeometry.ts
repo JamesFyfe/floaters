@@ -6,7 +6,7 @@ export const ribs = 18
 
 /**
  * A Floater, half a width across at size 1. `aKind` x: 0 bag, 1 the fleshy root under it, 2 tentacle.
- * y: how far down the part. z: a random phase. w: thickness, for tentacles.
+ * y: how far down the part. z: a random phase. w: thickness, for tentacles, or over 1 for the frilled arms.
  */
 export function makeFloaterGeometry() {
   const { grid, build } = meshBuilder(), r = rng(19)
@@ -45,37 +45,16 @@ export function makeFloaterGeometry() {
   for (let i = 0; i < ribs; i++) tentacle(((i + 0.5) / ribs) * Math.PI * 2, 0.40 + 0.05 * r(), -0.60 - 0.05 * r(), 1.0 + 0.95 * r(), 0.056 + 0.016 * r(), 0.10 + 0.26 * r(), 40, 9)
   for (let i = 0; i < 26; i++) tentacle(r() * 6.28, 0.06 + 0.26 * r(), -0.82 - 0.2 * r(), 0.7 + 1.0 * r(), 0.022 + 0.022 * r(), 0.05 + 0.2 * r(), 30, 6)
   for (let i = 0; i < 44; i++) tentacle(r() * 6.28, 0.42 + 0.2 * r(), -0.56 + 0.08 * r(), 0.35 + 0.8 * r() * r() + 0.1, 0.009 + 0.008 * r(), 0.04 + 0.14 * r(), 20, 4)
-  return build()
-}
-
-/**
- * A flyer like a small dragon: half a span is 1, nose toward -z.
- * `aKind` x: 0 body, 1 wing. y: out along the wing, or down the body. z: how near a finger bone.
- */
-export function makeFlyerGeometry() {
-  const { grid, build } = meshBuilder()
-  const fingers = [0.34, 0.58, 0.8, 1]
-  for (const side of [1, -1]) {
-    grid(34, 9, false, (s, c, o) => {
-      const lead = s < 0.34 ? -0.12 - 0.5 * s : -0.29 + (s - 0.34) ** 1.25 * 0.92
-      // Skin hangs in curves between the finger bones.
-      let from = 0, to = fingers[0]
-      for (const f of fingers) { if (s <= f + 1e-6) { to = f; break } from = f }
-      const hang = Math.sin(Math.min(1, Math.max(0, (s - from) / (to - from))) * Math.PI)
-      const trail = 0.46 - 0.10 * s - 0.17 * hang * (0.5 + s * 0.5)
-      const z = lead + (Math.max(trail, lead + 0.004) - lead) * c
-      o.set(side * (0.05 + 0.95 * s), 0.035 + 0.05 * Math.sin(s * Math.PI) - 0.03 * hang * c, z)
-    }, (s, c) => {
-      const near = Math.min(...fingers.map((f) => Math.abs(s - f + (1 - c) * (f - 0.34) * 0.75)))
-      return [1, s, Math.max(Math.exp(-((near / 0.02) ** 2)), Math.exp(-((c / 0.07) ** 2))), side]
-    }, side < 0)
+  // Frilled arms from the mouth, like torn silk. A thickness over 1 marks them.
+  for (let i = 0; i < 9; i++) {
+    const an = (i / 9) * 6.283 + 0.4 * r(), long = 0.75 + 0.6 * r(), ph = r() * 6.28, from = 0.10 + 0.12 * r()
+    grid(54, 10, true, (s, v, o) => {
+      const t = v * Math.PI * 2, wide = 0.095 * Math.sin(Math.min(1, s * 0.94 + 0.06) * Math.PI) ** 0.6 + 0.004
+      const across = Math.cos(t) * wide, edge = (across / wide) ** 2 * Math.min(1, s * 5)
+      const thick = Math.sin(t) * 0.006 + (Math.sin(s * 52 + ph + Math.sign(across) * 1.3) * 0.030 + Math.sin(s * 97 + ph) * 0.012) * edge
+      const turn = an + s * 2.2, out = from + 0.10 * s
+      o.set(Math.cos(an) * out - Math.sin(turn) * across + Math.cos(turn) * thick, -0.98 - s * long, Math.sin(an) * out + Math.cos(turn) * across + Math.sin(turn) * thick)
+    }, (s, v) => [2, s, ph, 1.1 + 0.8 * Math.abs(Math.cos(v * Math.PI * 2))], false)
   }
-  const girth = (u: number) => u < 0.16 ? 0.052 * Math.sin((u / 0.16) * 2.4) ** 0.6 + 0.004 : u < 0.24 ? 0.034 + (u - 0.16) * 0.2 : 0.05 + 0.042 * Math.exp(-(((u - 0.36) / 0.09) ** 2)) - (u > 0.4 ? ((u - 0.4) / 0.6) ** 0.7 * 0.046 : 0)
-  grid(54, 12, true, (u, v, o) => {
-    const t = v * Math.PI * 2, w = Math.max(0.002, girth(u))
-    // A leaf-shaped fin at the end of the tail.
-    const fin = u > 0.86 ? 0.13 * Math.sin(((u - 0.86) / 0.14) * Math.PI) ** 0.8 : 0
-    o.set(Math.cos(t) * (w + fin), Math.sin(t) * w * (fin > 0.01 ? 0.35 : 0.9) + 0.03 * Math.exp(-(((u - 0.08) / 0.07) ** 2)), -0.62 + u * 2.0)
-  }, (u) => [0, u, 0, 0], true)
   return build()
 }

@@ -1,7 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { BufferGeometry, DoubleSide, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix3, Matrix4, Mesh, Quaternion, ShaderMaterial, SplineCurve, Vector2, Vector3 } from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { BufferGeometry, DoubleSide, DynamicDrawUsage, GLSL3, InstancedBufferAttribute, InstancedMesh, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3 } from 'three'
 import { journeyTuning } from '../config/tuning.ts'
 import { glowOf } from '../game/light.ts'
 import { useGame } from '../state/store.ts'
@@ -9,14 +8,15 @@ import { sim } from '../game/sim.ts'
 import { air, givingLight, craftUniform, linear, noiseTexture } from './air.ts'
 import { Bolts } from './Bolts.tsx'
 import { Company } from './Company.tsx'
-import { makeFlyerGeometry } from './floaterGeometry.ts'
+import { makeDrifterGeometry } from './drifterGeometry.ts'
+import { makeFlyerGeometry } from './flyerGeometry.ts'
 import { Floaters } from './Floaters.tsx'
 import { Lights } from './Lights.tsx'
 import { Nets } from './Nets.tsx'
 import { Veils } from './Veils.tsx'
 import { makeGiantGeometry } from './giantGeometry.ts'
 import { drifterFragment, drifterVertex, giantFragment, giantVertex } from './shaders/life.ts'
-import { hunterFragment, hunterVertex } from './shaders/floater.ts'
+import { hunterFragment, hunterVertex } from './shaders/flyer.ts'
 
 const turn = new Matrix4()
 function giantMaterial(tint: string, dark = 0, shape = 0) {
@@ -108,22 +108,18 @@ const m4 = new Matrix4(), q = new Quaternion(), tumble = new Quaternion(), s = n
 
 function Drifters() {
   const ref = useRef<InstancedMesh>(null)
-  const { geometry, material, life } = useMemo(() => {
-    const bell = new LatheGeometry(new SplineCurve([[0, 1], [0.36, 0.95], [0.68, 0.74], [0.9, 0.4], [0.98, 0.05], [0.86, -0.24], [0.6, -0.36], [0.46, -0.3], [0.3, -0.12], [0, 0]].map(([x, y]) => new Vector2(x, y))).getPoints(44), 72)
-    const parts: BufferGeometry[] = [bell]
-    for (let i = 0; i < 13; i++) {
-      const a = (i / 13) * Math.PI * 2, long = 1.3 + (i % 3) * 0.7
-      const t = new LatheGeometry(Array.from({ length: 25 }, (_, k) => new Vector2(0.02 * (1 - k / 25) + 0.003, -0.3 - (k / 24) * long)), 7)
-      t.translate(Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55)
-      parts.push(t)
-    }
-    const geometry = mergeGeometries(parts)!
-    const life = new InstancedBufferAttribute(new Float32Array(sim.drifters.length * 3), 3)
+  const { geometry, material, life, drag } = useMemo(() => {
+    const geometry = makeDrifterGeometry(new BufferGeometry())
+    const life = new InstancedBufferAttribute(new Float32Array(sim.drifters.length * 3), 3).setUsage(DynamicDrawUsage)
+    const drag = new InstancedBufferAttribute(new Float32Array(sim.drifters.length * 3), 3).setUsage(DynamicDrawUsage)
     geometry.setAttribute('aLife', life)
-    const material = new ShaderMaterial({ glslVersion: GLSL3, vertexShader: drifterVertex, fragmentShader: drifterFragment, side: DoubleSide, uniforms: { ...air, uClock: { value: 0 } } })
-    return { geometry, material, life }
+    geometry.setAttribute('aDrag', drag)
+    const material = new ShaderMaterial({ glslVersion: GLSL3, vertexShader: drifterVertex, fragmentShader: drifterFragment, side: DoubleSide, uniforms: { ...air, uNoise: { value: noiseTexture() }, uClock: { value: 0 } } })
+    return { geometry, material, life, drag }
   }, [])
-  useFrame(() => {
+  // How each is moving as its tentacles feel it: a little late.
+  const felt = useMemo(() => sim.drifters.map((d) => d.vel.clone()), [])
+  useFrame((_, dt) => {
     material.uniforms.uClock.value = sim.time
     sim.drifters.forEach((d, i) => {
       v.copy(d.vel).multiplyScalar(0.004).add(up).normalize()
@@ -131,16 +127,20 @@ function Drifters() {
       if (d.flip > 0 && d.flip < 1) q.premultiply(tumble.setFromAxisAngle(v.copy(d.vel).normalize(), d.flip * d.flip * (3 - 2 * d.flip) * Math.PI * 2))
       ref.current?.setMatrixAt(i, m4.compose(d.pos, q, s.setScalar(d.alive ? d.size * d.grown : 0)))
       life.setXYZ(i, d.phase, d.size, d.glow)
+      felt[i].lerp(d.vel, 1 - Math.exp(-dt * 1.8))
+      v.copy(felt[i]).multiplyScalar(0.008).clampLength(0, 0.55).applyQuaternion(q.invert())
+      drag.setXYZ(i, v.x, v.y, v.z)
     })
-    life.needsUpdate = true
+    life.needsUpdate = drag.needsUpdate = true
     if (ref.current) ref.current.instanceMatrix.needsUpdate = true
   })
   return <instancedMesh ref={ref} args={[geometry, material, sim.drifters.length]} frustumCulled={false} />
 }
 
 function hunterGeometry() {
-  const g = makeFlyerGeometry()
+  const g = makeFlyerGeometry(true)
   g.setAttribute('aPhase', new InstancedBufferAttribute(new Float32Array(sim.hunters.length * 3), 3).setUsage(DynamicDrawUsage))
+  g.setAttribute('aMood', new InstancedBufferAttribute(new Float32Array(sim.hunters.length * 4), 4).setUsage(DynamicDrawUsage))
   return g
 }
 function Hunters() {
@@ -149,15 +149,28 @@ function Hunters() {
   const material = useMemo(() => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: hunterVertex, fragmentShader: hunterFragment, side: DoubleSide, uniforms: { ...air, uClock: { value: 0 } } }), [])
   useLayoutEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
   const beats = useMemo(() => sim.hunters.map((h) => h.phase), [])
+  const moods = useMemo(() => sim.hunters.map(() => ({ heading: 0, turn: 0, gape: 0, claws: 0, tuck: 0 })), [])
   useFrame((_, dt) => {
     material.uniforms.uClock.value = sim.time
-    const life = geometry.getAttribute('aPhase') as InstancedBufferAttribute
+    const life = geometry.getAttribute('aPhase') as InstancedBufferAttribute, mood = geometry.getAttribute('aMood') as InstancedBufferAttribute
+    const { mode, prey } = sim.hunt, step = Math.min(dt, 0.1)
+    const quarry = mode === 'strike' ? sim.drifters[prey]?.pos : mode === 'chase' ? sim.craft.pos : undefined
     sim.hunters.forEach((h, i) => {
+      // The body says what it is about to do: it turns its head first, and opens jaw and claws as it closes.
+      const m = moods[i], speed = h.vel.length(), heading = Math.atan2(h.vel.x, -h.vel.z)
+      const swing = MathUtils.euclideanModulo(heading - m.heading + Math.PI, Math.PI * 2) - Math.PI
+      m.heading = heading
+      const near = quarry ? MathUtils.smoothstep(420 - h.pos.distanceTo(quarry), 0, 300) : 0
+      m.turn = MathUtils.damp(m.turn, step > 0.001 && speed > 20 ? MathUtils.clamp((swing / step) * 1.4, -1, 1) : 0, 3, step)
+      m.gape = MathUtils.damp(m.gape, h.carry > 0.5 ? 0.1 : Math.max(near, mode === 'mourn' || mode === 'stalk' ? Math.max(0, Math.sin(sim.time * 0.9 + i * 2.1) * 4 - 3.2) : 0), 6, step)
+      m.claws = MathUtils.damp(m.claws, Math.max(near, h.carry), 4, step)
+      m.tuck = MathUtils.damp(m.tuck, MathUtils.smoothstep(-h.vel.y / Math.max(speed, 1), 0.35, 0.8) * MathUtils.smoothstep(speed, 60, 140), 2.5, step)
+      mood.setXYZW(i, m.turn, m.gape, m.claws, m.tuck)
       beats[i] += Math.min(dt, 0.1) * (1.1 + 2.6 * h.beat)
       life.setXYZ(i, beats[i], Math.min(1, 0.15 + h.beat), h.carry)
       ref.current?.setMatrixAt(i, m4.compose(h.pos, h.quat, s.setScalar(1)))
     })
-    life.needsUpdate = true
+    life.needsUpdate = mood.needsUpdate = true
     if (ref.current) ref.current.instanceMatrix.needsUpdate = true
   })
   return <instancedMesh ref={ref} args={[geometry, material, sim.hunters.length]} frustumCulled={false} />

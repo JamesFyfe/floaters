@@ -5,6 +5,7 @@ import { backHeight, giantHalf, giantLength } from '../game/giantShape.ts'
 import { rng } from '../game/noise.ts'
 import { sim } from '../game/sim.ts'
 import { air, linear, noiseTexture } from './air.ts'
+import { meshBuilder } from './grid.ts'
 import { breathFragment, breathVertex, skimmerFragment, skimmerVertex } from './shaders/company.ts'
 
 const v = new Vector3(), up = new Vector3(0, 1, 0)
@@ -13,16 +14,24 @@ const ventU = 0.125
 
 function skimmerGeometry() {
   const g = new InstancedBufferGeometry()
-  // Swept wings either side of a slim body, with a forked tail. Half a span is 1.
-  const half = [[0, 0.06, -0.42], [0.34, 0.02, -0.22], [1, 0, 0.3], [0.4, 0, 0.12], [0.1, 0.02, 0.22], [0.16, 0, 0.72], [0, 0.03, 0.46]]
-  const pos: number[] = [], index: number[] = []
+  // Swept wings either side of a slim body, with two long tail streamers. Half a span is 1.
+  // `aKind` x: 0 body, 1 wing, 2 streamer. y: out along it. z: from its front edge to its back.
+  const { grid, build } = meshBuilder()
+  grid(9, 6, true, (u, v, o) => {
+    const a = v * Math.PI * 2, w = 0.085 * Math.sin(Math.min(1, u * 0.93 + 0.05) ** 0.6 * Math.PI) ** 0.8 + 0.004
+    o.set(Math.cos(a) * w, Math.sin(a) * w * 0.85 + 0.02, -0.46 + u * 0.98)
+  }, (u) => [0, u, 0, 0], true)
   for (const side of [1, -1]) {
-    const b = pos.length / 3
-    for (const [x, y, z] of half) pos.push(x * side, y, z)
-    for (const [a, c, d] of [[0, 1, 4], [1, 3, 4], [1, 2, 3], [0, 4, 6], [4, 5, 6]]) index.push(b + a, b + c, b + d)
+    grid(9, 2, false, (s, c, o) => {
+      const lead = -0.24 - 0.15 * Math.sin(Math.min(1, s * 1.7) * Math.PI * 0.5) + 0.62 * s ** 2.1, chord = 0.40 * (1 - s) ** 0.75 + 0.015
+      o.set(side * (0.04 + 0.96 * s), 0.03 + 0.03 * Math.sin(c * Math.PI), lead + chord * c)
+    }, (s, c) => [1, s, c, side], side < 0)
+    grid(6, 1, false, (s, c, o) => {
+      const w = 0.045 * (1 - s) + 0.05 * Math.exp(-(((s - 0.88) / 0.12) ** 2))
+      o.set(side * (0.03 + 0.17 * s + (c - 0.5) * w), 0.02, 0.42 + s * 0.75)
+    }, (s, c) => [2, s, c, side], side > 0)
   }
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3))
-  g.setIndex(index)
+  build(g)
   const r = rng(41), birds: number[] = []
   for (let f = 0; f < flocks; f++) for (let i = 0; i < each; i++) birds.push(f, r(), r(), 7 + 8 * r() * r())
   g.setAttribute('aBird', new InstancedBufferAttribute(new Float32Array(birds), 4))

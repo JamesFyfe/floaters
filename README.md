@@ -84,6 +84,7 @@ Open the field guide while parked on a travelling Giant. She pays for each fitti
 | `src/game/input.ts` | Controller, keyboard, mouse and touch |
 | `src/scene/chase.ts` | The view behind the aircraft in free flight |
 | `src/scene/Pipeline.tsx` | How a frame is drawn: creatures, then clouds, then the finished picture, then the aircraft |
+| `src/scene/*Geometry.ts` | The aliens' bodies, built from bent sheets and tubes. Each corner carries `aKind`, which tells the shader what part it is. Hunters and Tenders share one body and one `pose` in `shaders/flyer.ts` |
 | `src/scene/Veils.tsx`, `Nets.tsx`, `Lights.tsx` | See-through things, drawn after the clouds and hidden behind them by hand |
 | `src/scene/shaders/` | Clouds, sky, creatures. Flocks move in their vertex shaders; `tenderSpot` and `skimmerSpot` in `life/` repeat those paths for the photo rules, so change both together |
 | `src/audio/` | All sound, made in the browser from oscillators and noise. `audio.ts` mixes wind, engine and events, `music.ts` plays the slow music, `voices.ts` holds the creatures |
